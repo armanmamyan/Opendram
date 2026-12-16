@@ -1,0 +1,133 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import {
+  expectFail,
+  personAndWallets,
+  recordRate,
+  txInput,
+  unwrap,
+  withVault,
+} from "./helpers.ts";
+
+const usdtSale = {
+  direction: "sell",
+  kind: "otc",
+  asset: "USDT",
+  qty: "1000",
+  price: null,
+  quoteCcy: "AMD",
+  network: "tron",
+};
+
+test("rates: newest entry per day wins, removal is a tombstone", async () => {
+  await withVault(async ({ engine, vaultPath }) => {
+    await recordRate(engine, "USDT", "2026-09-01", "386.10");
+    await recordRate(engine, "USDT", "2026-09-01", "386.40");
+    await recordRate(engine, "USDC", "2026-09-01", "386.20");
+    const all = unwrap(await engine.invoke("rates.list", undefined));
+    assert.equal(all.length, 2);
+    assert.equal(all.find((r) => r.asset === "USDT")?.rate, "386.40");
+    unwrap(
+      await engine.invoke("rates.remove", {
+        date: "2026-09-01",
+        asset: "USDC",
+      }),
+    );
+    // Reopen: state is rebuilt from rates/rates.jsonl.
+    unwrap(await engine.invoke("vault.open", { path: vaultPath }));
+    const after = unwrap(await engine.invoke("rates.list", undefined));
+    assert.deepEqual(
+      after.map((r) => [r.asset, r.rate]),
+      [["USDT", "386.40"]],
+    );
+  });
+});
+
+test("rates: only stablecoins take a rate", async () => {
+  await withVault(async ({ engine }) => {
+    expectFail(
+      await engine.invoke("rates.record", {
+        date: "2026-09-01",
+        asset: "BTC",
+        rate: "1",
+      }),
+      "VALIDATION",
+    );
+    const today = unwrap(await engine.invoke("rates.today", undefined));
+    assert.deepEqual(today.stablecoins, ["USDT", "USDC"]);
+    assert.deepEqual(today.missing, ["USDT", "USDC"]);
+  });
+});
+
+test("rates: lookup falls back to the last business day, within a week", async () => {
+  await withVault(async ({ engine }) => {
+    await recordRate(engine, "USDT", "2026-09-04", "386.00");
+    const sat = unwrap(
+      await engine.invoke("rates.lookup", {
+        date: "2026-09-05",
+        asset: "USDT",
+      }),
+    );
+    assert.equal(sat.entry?.rate, "386.00");
+    assert.equal(sat.stale, true);
+    assert.equal(sat.ageDays, 1);
+    const late = unwrap(
+      await engine.invoke("rates.lookup", {
+        date: "2026-09-20",
+        asset: "USDT",
+      }),
+    );
+    assert.equal(late.entry, null);
+  });
+});
+
+test("a stablecoin/AMD deal needs the day's CBA rate and snapshots it", async () => {
+  await withVault(async ({ engine }) => {
+    const { person } = await personAndWallets(engine);
+    const tx = txInput({
+      ...usdtSale,
+      primarySubjectId: person.meta.id,
+      txRateNum: "389.50",
+    });
+    expectFail(await engine.invoke("tx.post", { tx }), "RATE_MISSING");
+    const rate = await recordRate(engine, "USDT", "2026-09-02", "386.40");
+    const row = unwrap(await engine.invoke("tx.post", { tx }));
+    assert.equal(row.calcRateNum, "386.40");
+    assert.equal(row.calcRateDate, "2026-09-02");
+    assert.equal(row.calcRateId, rate.id);
+    assert.equal(row.txRateNum, "389.50");
+    assert.equal(row.price, "389.50");
+    assert.equal(row.notionalQuote, "389500");
+    assert.equal(row.network, "tron");
+    assert.equal(
+      unwrap(await engine.invoke("tx.chain.verify", undefined)).ok,
+      true,
+    );
+  });
+});
+
+test("a stablecoin/AMD deal needs a transaction rate", async () => {
+  await withVault(async ({ engine }) => {
+    const { person } = await personAndWallets(engine);
+    await recordRate(engine, "USDT", "2026-09-02", "386.40");
+    const res = await engine.invoke("tx.post", {
+      tx: txInput({ ...usdtSale, primarySubjectId: person.meta.id }),
+    });
+    expectFail(res, "REQUIRED");
+    assert.equal(!res.ok && res.field, "txRateNum");
+  });
+});
+
+test("non-stablecoin rows stay free of rate keys", async () => {
+  await withVault(async ({ engine }) => {
+    const { person } = await personAndWallets(engine);
+    const row = unwrap(
+      await engine.invoke("tx.post", {
+        tx: txInput({ primarySubjectId: person.meta.id }),
+      }),
+    );
+    assert.equal("calcRateNum" in row, false);
+    assert.equal("txRateNum" in row, false);
+    assert.equal("network" in row, false);
+  });
+});

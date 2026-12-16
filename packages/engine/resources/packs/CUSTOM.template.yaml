@@ -1,0 +1,48 @@
+id: CUSTOM
+version: 1
+name: Custom desk
+jurisdiction: CUSTOM
+locale: en
+timezone: UTC
+quoteCcy: USD
+defaults:
+  subject.residency: unknown
+  subject.nationality: unknown
+  subject.docCountry: unknown
+fields:
+  subject.taxId: { visible: true, required: false, section: identity }
+  subject.patronymic: { visible: true, required: false, section: identity }
+  subject.residency: { visible: true, required: false, section: kyc }
+  tx.settlement: { visible: true, required: false, section: deal }
+  tx.venue: { visible: true, required: false, section: deal }
+  tx.serviceType: { visible: true, required: false, section: deal }
+  tx.notionalQuote: { visible: true, required: false, section: deal }
+labels:
+  taxId: { en: Tax ID }
+  settlement: { en: Settlement }
+enums:
+  subject.docType: [passport, id_card, residence, registration, other]
+  tx.direction:
+    [buy, sell, transfer_in, transfer_out, exchange, fee, adjustment, other]
+  tx.settlement: [cash, non_cash, mixed, none]
+exports:
+  xlsx:
+    subjects: [displayName, kind, residency, taxId, kycStatus]
+    transactions:
+      [
+        bookedAt,
+        direction,
+        asset,
+        qty,
+        price,
+        quoteCcy,
+        notionalQuote,
+        settlement,
+        txRef,
+      ]
+    wallets: [label, chain, address, status]
+customFields:
+  - key: licenceNo
+    entity: subject
+    type: string
+    label: { en: Licence no. }

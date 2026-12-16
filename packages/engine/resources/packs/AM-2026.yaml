@@ -1,0 +1,94 @@
+id: AM-2026
+version: "1"
+name: Armenia CASP pack
+jurisdiction: AM
+locale: hy
+timezone: Asia/Yerevan
+quoteCcy: AMD
+defaults:
+  subject.residency: AM
+  subject.nationality: AM
+  subject.docCountry: AM
+fields:
+  subject.residency: { visible: true, required: true, section: identity }
+  tx.direction: { visible: true, required: true, section: deal }
+  tx.asset: { visible: true, required: true, section: deal }
+  tx.qty: { visible: true, required: true, section: deal }
+  tx.bookedAt: { visible: true, required: true, section: deal }
+labels: {}
+enums: {}
+exports:
+  xlsx:
+    subjects:
+      [
+        id,
+        localNo,
+        displayName,
+        kind,
+        kindCba,
+        status,
+        statusCba,
+        risk,
+        residency,
+        residencyIso3,
+        nationalityIso3,
+        kycLevel,
+        kycStatus,
+        kycStatusCba,
+        taxId,
+        docType,
+        docNumber,
+        docCountryIso3,
+        email,
+        phone,
+      ]
+    transactions:
+      [
+        id,
+        localNo,
+        status,
+        statusCba,
+        bookedAt,
+        occurredAtUtc,
+        direction,
+        directionCba,
+        kind,
+        asset,
+        qty,
+        amountMinor,
+        assetDecimals,
+        price,
+        quoteCcy,
+        notionalQuote,
+        settlement,
+        fee,
+        feeMinor,
+        feeAsset,
+        feeType,
+        feeAmountMinor,
+        vatAmountMinor,
+        providedAsset,
+        providedAmountMinor,
+        providedRail,
+        primarySubjectId,
+        fromWalletId,
+        toWalletId,
+        txRef,
+        txid,
+        note,
+        hash,
+      ]
+    wallets:
+      [
+        id,
+        localNo,
+        label,
+        chain,
+        chainCaip2,
+        network,
+        address,
+        addressType,
+        status,
+        risk,
+      ]
+customFields: []

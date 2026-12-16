@@ -1,0 +1,66 @@
+# Keep the installed application identity stable for upgrades.
+appId: am.apollo.regtech
+productName: Open Dram
+copyright: Copyright © 2026 Arman Mamyan
+directories:
+  buildResources: build
+  output: dist
+files:
+  - out/**
+  - package.json
+  - "!**/*.map"
+extraResources:
+  # Fonts the engine embeds into PDF exports.
+  - from: packages/engine/assets/fonts
+    to: fonts
+  # Brand mark the engine draws on PDF letterheads.
+  - from: packages/engine/assets/brand
+    to: brand
+  # Shipped jurisdiction packs the engine loads at vault.open.
+  - from: packages/engine/resources/packs
+    to: packs
+asarUnpack:
+  - resources/**
+protocols:
+  - name: Open Dram
+    schemes:
+      - opendram
+      - regtech # Legacy sign-in and vault links.
+mac:
+  icon: icon.icns
+  category: public.app-category.finance
+  # One build per arch (Apple silicon + Intel) instead of a universal app:
+  # each download is half the size. Both archs must come out of the same
+  # electron-builder run so latest-mac.yml lists both zips; electron-updater
+  # then picks the one matching the machine.
+  target:
+    - target: dmg
+      arch: [arm64, x64]
+    - target: zip
+      arch: [arm64, x64]
+  # The zip is what electron-updater downloads on macOS.
+  artifactName: ${productName}-${version}-${arch}-mac.${ext}
+  hardenedRuntime: true
+  gatekeeperAssess: false
+  entitlements: build/entitlements.mac.plist
+  entitlementsInherit: build/entitlements.mac.plist
+  # Notarization runs when APPLE_* credentials are set (scripts/dist.mjs
+  # refuses a release build without them).
+dmg:
+  artifactName: ${productName}-${version}-${arch}.${ext}
+win:
+  icon: icon.ico
+  target:
+    - target: nsis
+      arch: [x64]
+  artifactName: ${productName}-Setup-${version}.${ext}
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  installerIcon: icon.ico
+  uninstallerIcon: icon.ico
+  shortcutName: Open Dram
+  uninstallDisplayName: Open Dram
+# The update feed is injected by scripts/dist.mjs from OPENDRAM_UPDATE_URL.
+# Builds without it ship no app-update.yml and report updates as unsupported.

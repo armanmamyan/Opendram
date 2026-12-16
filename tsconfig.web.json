@@ -1,0 +1,26 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "types": ["vite/client"],
+    "exactOptionalPropertyTypes": false,
+    "noPropertyAccessFromIndexSignature": false,
+    "paths": {
+      "@/lib/utils": ["./packages/ui/src/lib/utils.ts"],
+      "@/components/ui/*": ["./packages/ui/src/components/ui/*"],
+      "@/hooks/use-mobile": ["./packages/ui/src/hooks/use-mobile.tsx"],
+      "@apollo/ui": ["./packages/ui/src/index.ts"],
+      "@apollo/kit": ["./packages/kit/src/index.ts"],
+      "@apollo/protocol": ["./packages/protocol/src/index.ts"],
+      "@apollo/engine": ["./packages/engine/src/index.ts"],
+      "@apollo/engine/schema": ["./packages/engine/src/schema/index.ts"],
+      "@apollo/engine/protocol": ["./packages/engine/src/protocol/index.ts"],
+      "@renderer/*": ["./src/renderer/*"]
+    }
+  },
+  "include": [
+    "src/renderer/**/*.ts",
+    "src/renderer/**/*.tsx",
+    "src/shared/**/*.ts",
+    "src/preload/index.d.ts"
+  ]
+}

@@ -1,0 +1,31 @@
+{
+  "compilerOptions": {
+    "target": "ES2023",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "lib": ["ES2023"],
+    "types": ["node", "electron-vite/node"],
+    "strict": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "allowImportingTsExtensions": true,
+    "verbatimModuleSyntax": true,
+    "noUncheckedIndexedAccess": true,
+    "resolveJsonModule": true,
+    "composite": false,
+    "paths": {
+      "@apollo/engine": ["./packages/engine/src/index.ts"],
+      "@apollo/engine/protocol": ["./packages/engine/src/protocol/index.ts"],
+      "@apollo/engine/schema": ["./packages/engine/src/schema/index.ts"],
+      "@apollo/engine/serve": ["./packages/engine/src/protocol/serve.ts"],
+      "@apollo/engine/kyc": ["./packages/engine/src/kyc/index.ts"]
+    }
+  },
+  "include": [
+    "src/main/**/*.ts",
+    "src/preload/**/*.ts",
+    "src/shared/**/*.ts",
+    "electron.vite.config.ts",
+    "scripts/**/*.ts"
+  ]
+}

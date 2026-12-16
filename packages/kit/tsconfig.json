@@ -1,0 +1,11 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "include": ["src/**/*.ts", "src/**/*.tsx"],
+  "compilerOptions": {
+    "paths": {
+      "@/*": ["../ui/src/*"],
+      "@apollo/ui": ["../ui/src/index.ts"],
+      "@apollo/protocol": ["../protocol/src/index.ts"]
+    }
+  }
+}

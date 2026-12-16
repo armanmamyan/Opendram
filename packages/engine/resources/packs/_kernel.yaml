@@ -1,0 +1,67 @@
+id: _kernel
+version: "1"
+name: Ledger kernel
+jurisdiction: GENERIC
+locale: en
+timezone: UTC
+quoteCcy: USD
+defaults:
+  subject.residency: unknown
+  subject.nationality: unknown
+  subject.docCountry: unknown
+fields: {}
+labels:
+  subject: { en: Subject, hy: Հաճախորդ, ru: Клиент }
+  subjects: { en: Subjects, hy: Հաճախորդներ, ru: Клиенты }
+  wallet: { en: Wallet, hy: Դրամապանակ, ru: Кошелёк }
+  wallets: { en: Wallets, hy: Դրամապանակներ, ru: Кошельки }
+  transaction: { en: Transaction, hy: Գործարք, ru: Сделка }
+  transactions: { en: Transactions, hy: Գործարքներ, ru: Сделки }
+  case: { en: Case, hy: Դեպք, ru: Кейс }
+  cases: { en: Cases, hy: Դեպքեր, ru: Кейсы }
+  kyc: { en: KYC, hy: KYC, ru: KYC }
+enums: {}
+exports:
+  xlsx:
+    subjects:
+      [
+        id,
+        localNo,
+        displayName,
+        kind,
+        status,
+        risk,
+        residency,
+        kycLevel,
+        kycStatus,
+        taxId,
+        docType,
+        docNumber,
+        email,
+        phone,
+      ]
+    transactions:
+      [
+        id,
+        localNo,
+        status,
+        bookedAt,
+        direction,
+        kind,
+        asset,
+        qty,
+        price,
+        quoteCcy,
+        notionalQuote,
+        fee,
+        settlement,
+        primarySubjectId,
+        fromWalletId,
+        toWalletId,
+        txRef,
+        note,
+        hash,
+      ]
+    wallets:
+      [id, localNo, label, chain, network, address, addressType, status, risk]
+customFields: []

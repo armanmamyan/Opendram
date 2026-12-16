@@ -1,0 +1,224 @@
+import {
+  RecordDialog,
+  RecordDialogContent,
+  RecordDialogCancel,
+} from "../../components/RecordDialog";
+import { Input, Checkbox } from "../../components/controls";
+import { useEffect, useState, useTransition } from "react";
+import { useI18n } from "@apollo/kit";
+import { PageHeader } from "../../components/PageHeader";
+import {
+  ADDRESS_TYPES,
+  CHAINS,
+  RISK_LEVELS,
+  WALLET_STATUSES,
+  type Wallet,
+} from "@apollo/engine/schema";
+import type { WalletListItem } from "@apollo/engine";
+import type { EngineFailure } from "@apollo/engine/protocol";
+import { Button } from "@/components/ui/button";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import {
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Link2, Plus, Wallet as WalletIcon } from "lucide-react";
+import { call, failureMessage } from "../../lib/casp";
+import { useApp, useOp } from "../../lib/store";
+import { useRouter } from "../../lib/router";
+import {
+  Address,
+  DataTable,
+  EmptyState,
+  EnumSelect,
+  ErrorBanner,
+  Field,
+  LocalNo,
+  Money,
+  Pill,
+  SectionTitle,
+  failureOf,
+  useLocale,
+  type Column,
+} from "../../components/bits";
+import { AttachModal, type AttachMode } from "../../components/AttachModal";
+import { fmtDateTime } from "../../lib/format";
+import { enumLabel } from "../../i18n";
+
+type WalletForm = Partial<
+  Pick<
+    Wallet,
+    | "chain"
+    | "network"
+    | "address"
+    | "addressType"
+    | "label"
+    | "status"
+    | "risk"
+  >
+>;
+
+export function WalletFormDialog({
+  open,
+  onOpenChange,
+  existing,
+  onSaved,
+}: {
+  open: boolean;
+  onOpenChange: (o: boolean) => void;
+  existing?: Wallet;
+  onSaved: (w: Wallet) => void;
+}) {
+  const { t } = useI18n();
+  const locale = useLocale();
+  const [dirty, setDirty] = useState(false);
+  const [busy, startTransition] = useTransition();
+  const [f, setF] = useState<WalletForm>({});
+  const [failure, setFailure] = useState<EngineFailure | null>(null);
+  useEffect(() => {
+    if (open) {
+      setDirty(false);
+      setFailure(null);
+      setF(
+        existing
+          ? { ...existing }
+          : {
+              chain: "bitcoin",
+              network: "mainnet",
+              addressType: "unknown",
+              status: "active",
+              risk: "medium",
+              label: "",
+              address: "",
+            },
+      );
+    }
+  }, [open, existing]);
+  const set = <K extends keyof WalletForm>(k: K, v: WalletForm[K]) => {
+    setDirty(true);
+    setF((s) => ({ ...s, [k]: v }));
+  };
+  const errFor = (field: string) =>
+    failure?.field === field ? failureMessage(failure, locale) : null;
+  async function submit() {
+    setFailure(null);
+    try {
+      const rec = await call("wallet.upsert", {
+        wallet: { ...f, id: existing?.id },
+        expectedRevision: existing?.rev,
+      });
+      onOpenChange(false);
+      onSaved(rec.meta);
+    } catch (err) {
+      setFailure(failureOf(err));
+    }
+  }
+  return (
+    <RecordDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      dirty={dirty}
+      busy={busy}
+    >
+      <RecordDialogContent className="max-w-lg">
+        <DialogHeader>
+          <DialogTitle>
+            {existing ? existing.label || existing.address : t("wallets.new")}
+          </DialogTitle>
+        </DialogHeader>
+        <form
+          className="space-y-3"
+          onSubmit={(e) => {
+            e.preventDefault();
+            startTransition(submit);
+          }}
+        >
+          <ErrorBanner failure={failure && !failure.field ? failure : null} />
+          <div className="grid grid-cols-2 gap-3">
+            <Field label={t("wallets.form.chain")} htmlFor="wf-chain">
+              <EnumSelect
+                id="wf-chain"
+                value={f.chain ?? "bitcoin"}
+                values={CHAINS}
+                onChange={(v) => v && set("chain", v)}
+                locale={locale}
+              />
+            </Field>
+            <Field label={t("wallets.form.network")} htmlFor="wf-network">
+              <Input
+                id="wf-network"
+                value={f.network ?? "mainnet"}
+                onChange={(e) => set("network", e.target.value)}
+                className="h-8"
+              />
+            </Field>
+          </div>
+          <Field
+            label={t("wallets.form.address")}
+            htmlFor="wf-address"
+            hint={t("wallets.form.addressHint")}
+            error={errFor("address")}
+          >
+            <Input
+              id="wf-address"
+              value={f.address ?? ""}
+              onChange={(e) => set("address", e.target.value)}
+              className="mono h-8"
+              required
+              autoFocus={!existing}
+              spellCheck={false}
+            />
+          </Field>
+          <Field label={t("wallets.form.label")} htmlFor="wf-label">
+            <Input
+              id="wf-label"
+              value={f.label ?? ""}
+              onChange={(e) => set("label", e.target.value)}
+              className="h-8"
+            />
+          </Field>
+          <div className="grid grid-cols-3 gap-3">
+            <Field label={t("wallets.form.addressType")} htmlFor="wf-type">
+              <EnumSelect
+                id="wf-type"
+                value={f.addressType ?? "unknown"}
+                values={ADDRESS_TYPES}
+                onChange={(v) => v && set("addressType", v)}
+                locale={locale}
+              />
+            </Field>
+            <Field label={t("common.risk")} htmlFor="wf-risk">
+              <EnumSelect
+                id="wf-risk"
+                value={f.risk ?? "medium"}
+                values={RISK_LEVELS}
+                onChange={(v) => v && set("risk", v)}
+                locale={locale}
+              />
+            </Field>
+            <Field label={t("common.status")} htmlFor="wf-status">
+              <EnumSelect
+                id="wf-status"
+                value={f.status ?? "active"}
+                values={WALLET_STATUSES}
+                onChange={(v) => v && set("status", v)}
+                locale={locale}
+              />
+            </Field>
+          </div>
+          <DialogFooter>
+            <RecordDialogCancel />
+            <Button type="submit" disabled={busy}>
+              {busy
+                ? t("common.loading")
+                : existing
+                  ? t("common.save")
+                  : t("wallets.new")}
+            </Button>
+          </DialogFooter>
+        </form>
+      </RecordDialogContent>
+    </RecordDialog>
+  );
+}
