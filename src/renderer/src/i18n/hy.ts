@@ -835,6 +835,10 @@ export const hy: Record<MessageKey, string> = {
   "exports.folder": "Բացել արտահանումների թղթապանակը",
 
   "settings.title": "Կարգավորումներ",
+  "settings.general": "Ընդհանուր",
+  "settings.group.personal": "Անձնական",
+  "settings.compliance": "Համապատասխանություն",
+  "settings.vault.short": "Պահոց",
   "settings.org": "Կազմակերպություն",
   "settings.org.displayName": "Ցուցադրվող անուն",
   "settings.org.legalName": "Իրավաբանական անվանում",

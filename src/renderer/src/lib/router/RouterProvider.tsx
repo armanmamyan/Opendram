@@ -18,7 +18,7 @@ import type { Route } from "./types";
  *   /              dashboard
  *   /subjects[/:id]        /wallets[/:id]        /transactions[/:id]
  *   /transactions/new      /cases[/:id]
- *   /exports  /settings  /help
+ *   /exports  /settings[/:page]  /help
  * Query: ?subject=…&wallet=…&tab=…
  */
 /** Position of the current entry, stamped into history.state by this router. */

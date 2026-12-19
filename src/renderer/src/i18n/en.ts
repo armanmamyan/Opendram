@@ -820,6 +820,10 @@ export const en = {
   "exports.folder": "Open exports folder",
 
   "settings.title": "Settings",
+  "settings.general": "General",
+  "settings.group.personal": "Personal",
+  "settings.compliance": "Compliance",
+  "settings.vault.short": "Vault",
   "settings.org": "Organization",
   "settings.org.displayName": "Display name",
   "settings.org.legalName": "Legal name",

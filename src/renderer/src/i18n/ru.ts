@@ -829,6 +829,10 @@ export const ru: Record<MessageKey, string> = {
   "exports.folder": "Открыть папку экспорта",
 
   "settings.title": "Настройки",
+  "settings.general": "Основные",
+  "settings.group.personal": "Личные",
+  "settings.compliance": "Комплаенс",
+  "settings.vault.short": "Хранилище",
   "settings.org": "Организация",
   "settings.org.displayName": "Отображаемое имя",
   "settings.org.legalName": "Юридическое название",

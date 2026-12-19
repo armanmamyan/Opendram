@@ -5,9 +5,9 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { call, errorText, isElectron } from "../../lib/casp";
 import { useApp } from "../../lib/store";
-import { SectionTitle } from "../bits";
 import { SignInActions } from "./SignInActions";
 
+/** Sign-in state and actions; the Settings page it opens carries the title. */
 export function AccountSection() {
   const { auth, refreshAuth } = useApp();
   const { t, locale } = useI18n();
@@ -43,7 +43,6 @@ export function AccountSection() {
 
   return (
     <section id="account">
-      <SectionTitle>{t("settings.account")}</SectionTitle>
       <div className="border-border bg-card flex flex-wrap items-center gap-3 rounded-md border p-4 text-sm">
         <div className="min-w-0 flex-1 basis-56">
           <p className="font-medium">

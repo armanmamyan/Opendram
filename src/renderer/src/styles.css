@@ -632,14 +632,142 @@ textarea {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 16px 12px;
 }
-.desktop-settings > section {
-  padding-bottom: 26px;
+/* Settings: a list of pages beside one page of related sections. The list is
+   a row above the page until the pane is wide enough for a column. */
+.settings-shell {
+  container-type: inline-size;
+}
+.settings-layout {
+  max-width: 720px;
+  margin: 0 auto;
+}
+.settings-nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  margin-bottom: 24px;
+  padding-bottom: 12px;
   border-bottom: 1px solid var(--border);
 }
-.desktop-settings > section > .border {
+.settings-nav-group {
+  display: contents;
+}
+.settings-nav-label {
+  display: none;
+}
+.settings-nav a {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 32px;
+  padding: 6px 10px;
+  border-radius: 7px;
+  color: var(--muted-foreground);
+  font-size: 13px;
+  white-space: nowrap;
+}
+.settings-nav a:hover {
+  background: color-mix(in srgb, var(--accent) 60%, transparent);
+  color: var(--foreground);
+}
+.settings-nav a[aria-current="page"] {
+  background: var(--accent);
+  color: var(--foreground);
+  font-weight: 500;
+}
+.settings-nav a svg {
+  width: 14px;
+  height: 14px;
+  stroke-width: 1.6;
+}
+.settings-nav-foot {
+  margin-left: auto;
+}
+@container (min-width: 860px) {
+  .settings-layout {
+    display: grid;
+    grid-template-columns: 184px minmax(0, 720px);
+    column-gap: 40px;
+    align-items: start;
+    max-width: 944px;
+  }
+  .settings-nav {
+    position: sticky;
+    top: 27px;
+    flex-direction: column;
+    flex-wrap: nowrap;
+    align-items: stretch;
+    margin-bottom: 0;
+    padding-bottom: 0;
+    border-bottom: 0;
+  }
+  .settings-nav-group {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .settings-nav-group + .settings-nav-group {
+    margin-top: 20px;
+  }
+  .settings-nav-label {
+    display: block;
+    overflow: hidden;
+    padding: 0 10px 6px;
+    color: var(--muted-foreground);
+    font-size: 12px;
+    font-weight: 500;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .settings-nav a {
+    white-space: normal;
+  }
+  .settings-nav-foot {
+    margin: 14px 0 0;
+    padding-top: 12px;
+    border-top: 1px solid var(--border);
+  }
+  .settings-nav-foot a {
+    justify-content: space-between;
+  }
+}
+.settings-page .desktop-page-header p {
+  font-size: 13px;
+}
+.settings-page > section {
+  padding: 28px 0;
+  border-top: 1px solid var(--border);
+}
+.settings-page > header + section {
+  padding-top: 0;
+  border-top: 0;
+}
+/* Sections sit flat on the page: the rule between them is the only frame. */
+.settings-page > section > :is(div, form, ul).border {
+  padding: 0;
   border: 0;
-  padding-left: 0;
+  border-radius: 0;
+}
+.settings-page > section > ul.border > li {
   padding-right: 0;
+  padding-left: 0;
+}
+.settings-page section h3 {
+  color: var(--foreground);
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.1px;
+  text-transform: none;
+}
+.settings-page section > p,
+.settings-subsection > p {
+  max-width: 68ch;
+  margin-bottom: 14px;
+  font-size: 13px;
+}
+.settings-subsection {
+  margin-top: 28px;
 }
 .theme-options {
   display: inline-flex;

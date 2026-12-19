@@ -3,7 +3,6 @@ import { useI18n } from "@apollo/kit";
 import { Button } from "@/components/ui/button";
 import { call, platform } from "../lib/casp";
 import { useApp } from "../lib/store";
-import { SectionTitle } from "./bits";
 import {
   formatShortcut,
   resolveShortcuts,
@@ -27,6 +26,7 @@ const labels = {
   "nav.cases": "nav.cases",
 } as const;
 
+/** The shortcut list; Settings titles the page it sits on. */
 export function KeyboardShortcutsSection() {
   const { t } = useI18n();
   const { settings, setSettings } = useApp();
@@ -85,10 +85,6 @@ export function KeyboardShortcutsSection() {
       id="keyboard-shortcuts"
       data-shortcut-recording={recording ? "true" : undefined}
     >
-      <SectionTitle>{t("shortcuts.title")}</SectionTitle>
-      <p className="text-muted-foreground mb-3 text-sm">
-        {t("shortcuts.hint")}
-      </p>
       <div>
         {shortcutActions.map((action) => (
           <div className="shortcut-row" key={action}>
