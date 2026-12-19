@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a security vulnerability
+    url: https://github.com/armanmamyan/Opendram/security/advisories/new
+    about: Private advisory only — do not open a public issue or pull request. See SECURITY.md.
+  - name: Contributing guide
+    url: https://github.com/armanmamyan/Opendram/blob/main/CONTRIBUTING.md
+    about: Workflow, local checks, and what the maintainer merges.

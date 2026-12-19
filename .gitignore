@@ -9,4 +9,4 @@ dist
 notarization/
 scripts/cloudflare-deploy-redirect.mjs
 docs/DEPLOYMENT.md
-.github
+.github/workflows/

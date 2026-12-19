@@ -1,0 +1,90 @@
+name: Bug report
+description: Something is broken in the app, engine, or bundled backend
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. **Do not paste vault paths, customer data, API keys, or screenshots that contain them.**
+
+        Security problems belong in a [private advisory](https://github.com/armanmamyan/Opendram/security/advisories/new), not here.
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Desktop app (Electron UI / IPC)
+        - Vault engine (`packages/engine`)
+        - Workspace / Supabase or Neon backend
+        - Build, install, or auto-update
+        - Documentation
+        - Other
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: App version
+      description: From **Help → About**, or `package.json` if you run from source.
+      placeholder: e.g. 0.1.2 or `main` @ abc1234
+    validations:
+      required: true
+
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system
+      options:
+        - macOS (Apple Silicon)
+        - macOS (Intel)
+        - Windows
+        - Linux (dev only)
+        - Other
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Numbered steps. Say whether you used a local vault, workspace, or renderer-only (`yarn dev:web`).
+      placeholder: |
+        1. …
+        2. …
+        3. …
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true
+
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs or errors
+      description: Redact tokens and personal data. DevTools console or terminal output is fine.
+      render: shell
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checklist
+      options:
+        - label: I searched existing issues for duplicates
+          required: true
+        - label: I am not reporting a security vulnerability in this public issue
+          required: true
