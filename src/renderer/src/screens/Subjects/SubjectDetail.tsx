@@ -58,6 +58,8 @@ import { AttachModal, type AttachMode } from "../../components/AttachModal";
 import { fmtDate, fmtDateTime } from "../../lib/format";
 import { enumLabel } from "../../i18n";
 import { NotesEditor } from "./NotesEditor";
+import { WalletFormDialog } from "../Wallets/WalletFormDialog";
+import { OpenCases } from "../../components/OpenCases";
 import { SubjectFormDialog } from "./SubjectFormDialog";
 import { KycPanel } from "./KycPanel";
 import { KycBadge } from "../../components/kyc";
@@ -79,6 +81,7 @@ export function SubjectDetail({ id }: { id: string }) {
     [id],
   );
   const [attach, setAttach] = useState<AttachMode | null>(null);
+  const [newWallet, setNewWallet] = useState(false);
   const [edit, setEdit] = useState(false);
   const [closing, setClosing] = useState(false);
   const [dossier, setDossier] = useState(false);
@@ -88,7 +91,7 @@ export function SubjectDetail({ id }: { id: string }) {
   const tab = route.query.get("tab") ?? "overview";
   const setTab = (v: string) => setQuery({ tab: v }, { replace: true });
 
-  if (error)
+  if (error && !data)
     return (
       <div className="p-6">
         <ErrorBanner message={error} />
@@ -141,7 +144,10 @@ export function SubjectDetail({ id }: { id: string }) {
     [t("kyc.panel.verifiedAt"), fmtDateTime(s.verifiedAt, locale)],
     [t("subjects.form.expiresAt"), fmtDate(s.expiresAt, locale)],
     [t("common.created"), fmtDateTime(s.createdAt, locale)],
-    [t("common.updated"), `${fmtDateTime(s.updatedAt, locale)} · rev ${s.rev}`],
+    [
+      t("common.updated"),
+      `${fmtDateTime(s.updatedAt, locale)} · ${t("common.revision", { number: s.rev })}`,
+    ],
   ];
 
   return (
@@ -167,7 +173,8 @@ export function SubjectDetail({ id }: { id: string }) {
                 >
                   {t("common.edit")}
                 </Button>
-                {!s.deletedAt ? (
+                {!s.deletedAt &&
+                (!workspace || workspace.profile.role === "owner") ? (
                   <Button
                     variant="ghost"
                     size="sm"
@@ -181,6 +188,7 @@ export function SubjectDetail({ id }: { id: string }) {
           </>
         }
       />
+      <OpenCases subjectId={id} />
       <Tabs value={tab} onValueChange={setTab}>
         <TabsList data-tour="subject-tabs">
           <TabsTrigger value="overview">
@@ -332,7 +340,12 @@ export function SubjectDetail({ id }: { id: string }) {
                     {enumLabel(f.kind, locale)}
                   </span>
                   <span className="num text-muted-foreground text-xs">
-                    {(f.size / 1024).toFixed(1)} KB
+                    {t("common.fileSizeKB", {
+                      size: (f.size / 1024).toLocaleString(locale, {
+                        minimumFractionDigits: 1,
+                        maximumFractionDigits: 1,
+                      }),
+                    })}
                   </span>
                   <span
                     className="mono text-muted-foreground hidden text-xs lg:inline"
@@ -370,16 +383,21 @@ export function SubjectDetail({ id }: { id: string }) {
         <TabsContent value="wallets" className="mt-4">
           <SectionTitle
             actions={
-              <Button
-                size="sm"
-                variant="outline"
-                data-tour="attach-wallet"
-                onClick={() =>
-                  setAttach({ kind: "walletToSubject", subjectId: id })
-                }
-              >
-                <Link2 aria-hidden /> {t("subjects.wallets.attach")}
-              </Button>
+              <span className="flex gap-2">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  data-tour="attach-wallet"
+                  onClick={() =>
+                    setAttach({ kind: "walletToSubject", subjectId: id })
+                  }
+                >
+                  <Link2 aria-hidden /> {t("subjects.wallets.attach")}
+                </Button>
+                <Button size="sm" onClick={() => setNewWallet(true)}>
+                  <Plus aria-hidden /> {t("wallets.new")}
+                </Button>
+              </span>
             }
           >
             {t("subjects.tab.wallets")}
@@ -404,13 +422,13 @@ export function SubjectDetail({ id }: { id: string }) {
                     {enumLabel(w.link.role, locale)}
                   </span>
                   {w.link.shared ? (
-                    <span className="text-warning-foreground text-xs">
+                    <span className="text-warning-text text-xs">
                       {t("wallets.shared")}
                     </span>
                   ) : null}
                   <span className="flex-1" />
                   <span className="num text-muted-foreground text-xs">
-                    {w.txCount} tx
+                    {t("subjects.transactionCount", { count: w.txCount })}
                   </span>
                   {!w.link.seed ? (
                     <Button
@@ -430,7 +448,14 @@ export function SubjectDetail({ id }: { id: string }) {
               ))}
             </ul>
           ) : (
-            <EmptyState title={t("subjects.wallets.empty")} />
+            <EmptyState
+              title={t("subjects.wallets.empty")}
+              action={
+                <Button size="sm" onClick={() => setNewWallet(true)}>
+                  <Plus aria-hidden /> {t("wallets.new")}
+                </Button>
+              }
+            />
           )}
         </TabsContent>
 
@@ -502,11 +527,7 @@ export function SubjectDetail({ id }: { id: string }) {
         </TabsContent>
 
         <TabsContent value="notes" className="mt-4">
-          <NotesEditor
-            id={id}
-            body={data.subject ? undefined : ""}
-            seed={seed}
-          />
+          <NotesEditor id={id} seed={seed} />
         </TabsContent>
       </Tabs>
 
@@ -520,6 +541,12 @@ export function SubjectDetail({ id }: { id: string }) {
         mode={attach}
         onClose={() => setAttach(null)}
         onDone={reload}
+      />
+      <WalletFormDialog
+        open={newWallet}
+        onOpenChange={setNewWallet}
+        subject={{ id, name: s.displayName }}
+        onSaved={reload}
       />
       <SubjectFormDialog
         open={edit}

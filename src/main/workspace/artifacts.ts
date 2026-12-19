@@ -30,6 +30,7 @@ export const reportOps = new Set<OpName>([
   "export.pdf",
   "export.md",
   "export.dossierPdf",
+  "export.instructionPdf",
 ]);
 const maxFileSize = 50 * 1024 * 1024;
 
@@ -143,14 +144,26 @@ export class WorkspaceArtifacts {
     const dir = await this.temporary();
     const basename = path
       .basename(file.name)
-      // eslint-disable-next-line no-control-regex -- strip control chars from file names
-      .replace(/[\\/:*?"<>|\x00-\x1f]/g, "_");
+      .replace(/[\\/:*?"<>|\p{Cc}]/gu, "_");
     const destination = path.join(
       dir,
       basename === "." || basename === ".." || !basename ? fileId : basename,
     );
     await this.downloadTo(subjectId, fileId, destination);
     return { ok: true, data: { path: destination } };
+  }
+
+  /** `document.exported` on the server; resolves false instead of throwing. */
+  private async recordInstruction(data: { txId: string; language: string }) {
+    try {
+      const response = (await this.manager.invoke("tx.document.exported", {
+        txId: data.txId,
+        language: data.language,
+      } as OpPayload<"tx.document.exported">)) as { ok?: boolean };
+      return response?.ok === true;
+    } catch {
+      return false;
+    }
   }
 
   async report(
@@ -173,6 +186,17 @@ export class WorkspaceArtifacts {
         await mkdir(path.dirname(target), { recursive: true });
         await writeFile(target, record.content, { mode: 0o600 });
       }
+      let input = payload;
+      if (op === "export.instructionPdf") {
+        const { txId, language } = (payload ?? {}) as Partial<
+          OpPayload<"export.instructionPdf">
+        >;
+        if (typeof txId !== "string" || !/^[\w-]+$/.test(txId))
+          throw new WorkspaceError("INVALID_ID", 400);
+        // The throwaway snapshot engine renders only; the server records the
+        // export event below so it lands in the shared ledger.
+        input = { txId, language, recordEvent: false };
+      }
       if (op === "export.dossierPdf") {
         const { subjectId, fileIds } =
           payload as OpPayload<"export.dossierPdf">;
@@ -190,12 +214,20 @@ export class WorkspaceArtifacts {
       }
       const opened = await engine.invoke("vault.open", { path: folder });
       if (!opened.ok) return opened;
-      const result = await engine.invoke(op, payload as never);
+      const result = await engine.invoke(op, input as never);
       if (!result.ok) return result;
       const output = (result.data as { path: string }).path;
       const destination = path.join(dir, path.basename(output));
       await rename(output, destination);
       this.reports.set(destination, op === "export.dossierPdf");
+      // Recorded once per successful render, while the save dialog is open.
+      // Never rejects: a failure to record must not fail or repeat the export.
+      const recording =
+        op === "export.instructionPdf"
+          ? this.recordInstruction(
+              result.data as { txId: string; language: string },
+            )
+          : null;
       const saved = await chooseDestination(path.basename(output));
       if (saved) {
         const profile = await this.manager.api<{ role: string }>({
@@ -209,9 +241,14 @@ export class WorkspaceArtifacts {
         await copyFile(destination, saved);
         this.reports.set(await realpath(saved), op === "export.dossierPdf");
       }
+      const recorded = recording ? await recording : undefined;
       return {
         ok: true,
-        data: { ...(result.data as object), path: saved ?? destination },
+        data: {
+          ...(result.data as object),
+          path: saved ?? destination,
+          ...(recording ? { recorded } : {}),
+        },
       };
     } finally {
       await engine.stop();

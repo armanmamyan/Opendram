@@ -14,7 +14,7 @@ import { SignInActions } from "./SignInActions";
 
 /** Prompt once per launch, after silent session restoration has finished. */
 export function StartupSignIn() {
-  const { ready, auth, workspace } = useApp();
+  const { ready, auth, workspace, workspaceDialog } = useApp();
   const { t } = useI18n();
   const checked = useRef(false);
   const [open, setOpen] = useState(false);
@@ -34,7 +34,10 @@ export function StartupSignIn() {
   }, [auth?.state]);
 
   return (
-    <Dialog open={open && !workspace} onOpenChange={setOpen}>
+    <Dialog
+      open={open && !workspace && !workspaceDialog}
+      onOpenChange={setOpen}
+    >
       <DialogContent>
         <DialogHeader>
           <DialogTitle>{t("app.signInAgain")}</DialogTitle>

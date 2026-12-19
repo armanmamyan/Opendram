@@ -8,8 +8,7 @@ const CHECK_INTERVAL_MS = 4 * 60 * 60 * 1000;
 
 /**
  * electron-updater plumbing. One installer updates app + engine together
- * (they are the same bundle). The vault folder is never touched by updates;
- * migrations happen in the engine on open and always back up first.
+ * (they are the same bundle). The vault folder is never touched by updates.
  */
 export class Updater extends EventEmitter {
   private state: UpdateState = app.isPackaged ? "idle" : "unsupported";

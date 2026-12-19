@@ -1,4 +1,4 @@
-import { realpath } from "node:fs/promises";
+import { realpath, stat } from "node:fs/promises";
 import path from "node:path";
 import { installMenu } from "./menu.ts";
 import { hostCopy } from "../shared/host-copy.ts";
@@ -36,7 +36,14 @@ import { reportOps, type WorkspaceArtifacts } from "./workspace/artifacts.ts";
 import type { WorkspaceManager } from "./workspace/manager.ts";
 import { WorkspaceError } from "./workspace/http.ts";
 import { backupVault, importVault } from "./workspace/transfer.ts";
-import type { WorkspaceRoster } from "../shared/workspace.ts";
+import { deleteVault } from "./vault-delete.ts";
+import {
+  sameConnection,
+  validSetupDraft,
+  type WorkspaceConnection,
+  type WorkspaceRoster,
+  type WorkspaceSetupInput,
+} from "../shared/workspace.ts";
 import { isInside, isLaunchable } from "./guards.ts";
 import { isAppContentsUrl } from "./window.ts";
 import {
@@ -57,6 +64,43 @@ export interface IpcDeps {
   updater: Updater;
   telemetry: Telemetry;
   mainWindow: () => BrowserWindow | null;
+}
+
+/**
+ * An owner setup that reached its activation link is kept (encrypted) until
+ * the workspace opens, so a closed window or crash resumes at the password step.
+ */
+async function keepActivation(
+  input: WorkspaceSetupInput & { mode: "create" | "upgrade" | "recover" },
+  link: string | null,
+): Promise<string | null> {
+  if (link && input.mode === "create") {
+    const { saveSetupDraft } = await import("./workspace/setup-draft.ts");
+    saveSetupDraft({
+      provider: input.provider,
+      origin: input.origin,
+      project: input.project,
+      publishableKey: input.publishableKey,
+      name: input.name,
+      email: input.email,
+      seatLimit: input.seatLimit,
+      link,
+      savedAt: Date.now(),
+    });
+  }
+  return link;
+}
+
+/** Opening the drafted workspace (by link or sign-in) finishes its setup. */
+async function finishDraft(opened: WorkspaceConnection): Promise<void> {
+  const { loadSetupDraft, saveSetupDraft } =
+    await import("./workspace/setup-draft.ts");
+  try {
+    const draft = loadSetupDraft();
+    if (draft && sameConnection(draft, opened)) saveSetupDraft(null);
+  } catch {
+    // Never fail an open over draft cleanup; a stale draft is harmless.
+  }
 }
 
 /**
@@ -203,9 +247,14 @@ async function dispatch(
         lastOpenedAt: new Date().toISOString(),
       });
       settings().set({ lastVaultPath: stat.path });
+      // A vault with a local account acts in that account's role.
+      const localRole = (result.data as VaultStat).localUser?.role;
+      if (localRole) settings().set({ deskRole: localRole });
       deps.telemetry.vaultOpened(result.data as VaultStat);
       void heartbeat(deps, stat.vaultId);
     }
+    if (result.ok && op === "vault.localUser.set")
+      settings().set({ deskRole: (result.data as VaultStat).localUser!.role });
     if (result.ok && op === "vault.recent")
       return { ok: true, data: recents().list() };
     return result;
@@ -293,6 +342,9 @@ async function handleHostOp<K extends HostOpName>(
         telemetryAvailable: deps.telemetry.available,
         privacyUrl: config.remoteReady
           ? new URL("/privacy#telemetry", config.webOrigin).toString()
+          : null,
+        downloadUrl: config.remoteReady
+          ? new URL("/download", config.webOrigin).toString()
           : null,
       });
     case "host.settings.get":
@@ -441,6 +493,50 @@ async function handleHostOp<K extends HostOpName>(
           (payload as HostOps["host.recents.remove"]["payload"]).path,
         ),
       );
+    case "host.vault.delete": {
+      const { path: target } =
+        payload as HostOps["host.vault.delete"]["payload"];
+      if (typeof target !== "string" || !target)
+        throw new WorkspaceError("VAULT_NOT_FOUND", 404);
+      const resolve = (p: string) => realpath(p).catch(() => null);
+      const result = await deleteVault(target, {
+        recents: recents(),
+        resolve,
+        isVault: (folder) =>
+          stat(path.join(folder, "vault.yaml")).then(
+            (info) => info.isFile(),
+            () => false,
+          ),
+        openVaultPath: async () => {
+          if (deps.workspace?.selected) return null;
+          const open = await deps.engine.invoke("vault.stat", undefined);
+          const current = open.ok
+            ? (open.data as { path?: string } | null)?.path
+            : null;
+          return current ? resolve(current) : null;
+        },
+        closeOpenVault: async () => {
+          await deps.engine.invoke("vault.close", undefined);
+        },
+        workspace: {
+          status: () => deps.workspace.status(),
+          reopen: (target, quiet) => deps.workspace.reopen(target, quiet),
+          close: (quiet) => deps.workspace.close(quiet),
+          api: (body) => deps.workspace.api(body),
+        },
+        upload: (folder) => importVault(deps.workspace, folder),
+        trash: (folder) => shell.trashItem(folder),
+        clearLastVault: (p) => {
+          if (settings().get().lastVaultPath === p)
+            settings().set({ lastVaultPath: null });
+        },
+      });
+      sendEvent(deps.mainWindow(), {
+        event: "changed",
+        data: { op: "vault.close" },
+      });
+      return r(result);
+    }
     case "host.window.minimize":
       win?.minimize();
       return r(undefined);
@@ -483,45 +579,93 @@ async function handleHostOp<K extends HostOpName>(
           throw new WorkspaceError("NEON_PILOT_REQUIRED", 403);
         const { provisionNeon } = await import("./workspace/neon-provision.ts");
         return r(
-          await provisionNeon(input, input.mode, async (preview) => {
-            const locale = settings().get().locale;
-            const result = await dialog.showMessageBox(win ?? undefined!, {
-              type: "question",
-              message: hostCopy(locale, "dialog.neonSetup"),
-              detail: [
-                preview.project,
-                preview.branch,
-                preview.database,
-                preview.region,
-              ].join(" · "),
-              buttons: [
-                hostCopy(locale, "dialog.neonApply"),
-                hostCopy(locale, "dialog.cancel"),
-              ],
-              defaultId: 1,
-              cancelId: 1,
-            });
-            return result.response === 0;
-          }),
+          await keepActivation(
+            input,
+            await provisionNeon(input, input.mode, async (preview) => {
+              const locale = settings().get().locale;
+              const result = await dialog.showMessageBox(win ?? undefined!, {
+                type: "question",
+                message: hostCopy(locale, "dialog.neonSetup"),
+                detail: [
+                  preview.project,
+                  preview.branch,
+                  preview.database,
+                  preview.region,
+                ].join(" · "),
+                buttons: [
+                  hostCopy(locale, "dialog.neonApply"),
+                  hostCopy(locale, "dialog.cancel"),
+                ],
+                defaultId: 1,
+                cancelId: 1,
+              });
+              return result.response === 0;
+            }),
+          ),
         );
       }
       const { provision } = await import("./workspace/provision.ts");
-      return r(await provision(input, input.mode));
+      return r(await keepActivation(input, await provision(input, input.mode)));
+    }
+    case "workspace.draft.get": {
+      const { loadSetupDraft } = await import("./workspace/setup-draft.ts");
+      return r(loadSetupDraft());
+    }
+    case "workspace.draft.save": {
+      const draft = payload as HostOps["workspace.draft.save"]["payload"];
+      const { saveSetupDraft } = await import("./workspace/setup-draft.ts");
+      if (draft === null) saveSetupDraft(null);
+      else {
+        const next = {
+          provider: draft.provider,
+          origin: draft.origin,
+          project: draft.project,
+          publishableKey: draft.publishableKey,
+          name: draft.name,
+          email: draft.email,
+          seatLimit: draft.seatLimit,
+          savedAt: Date.now(),
+        };
+        if (!validSetupDraft(next))
+          throw new WorkspaceError("INVALID_REQUEST", 400);
+        saveSetupDraft(next);
+      }
+      return r(undefined);
     }
     case "workspace.accept": {
       const { link, password } =
         payload as HostOps["workspace.accept"]["payload"];
-      const profile = await deps.workspace.accept(link, password);
-      await deps.engine.invoke("vault.close", undefined);
-      return r(profile);
+      const result = await deps.workspace.accept(link, password);
+      if (!("passwordSaved" in result)) {
+        await deps.engine.invoke("vault.close", undefined);
+        await finishDraft(result);
+      }
+      return r(result);
     }
     case "workspace.signIn": {
       const profile = await deps.workspace.signIn(
         payload as HostOps["workspace.signIn"]["payload"],
       );
       await deps.engine.invoke("vault.close", undefined);
+      await finishDraft(profile);
       return r(profile);
     }
+    case "workspace.verifyReset": {
+      const { code } = payload as HostOps["workspace.verifyReset"]["payload"];
+      return r(await deps.workspace.verifyReset(code));
+    }
+    case "workspace.resetEmail": {
+      const { project, token, mode } =
+        payload as HostOps["workspace.resetEmail"]["payload"];
+      const { setResetEmail } = await import("./workspace/provision.ts");
+      return r(await setResetEmail({ project, token }, mode));
+    }
+    case "workspace.requestReset":
+      return r(
+        await deps.workspace.requestReset(
+          payload as HostOps["workspace.requestReset"]["payload"],
+        ),
+      );
     case "workspace.open": {
       const connection = payload as HostOps["workspace.open"]["payload"];
       const profile = await deps.workspace.reopen({
@@ -533,6 +677,12 @@ async function handleHostOp<K extends HostOpName>(
     }
     case "workspace.signOut":
       return r(await deps.workspace.signOut());
+    case "workspace.forget": {
+      const connection = payload as HostOps["workspace.forget"]["payload"];
+      return r(
+        await deps.workspace.forget({ ...connection, publishableKey: "" }),
+      );
+    }
     case "workspace.ai.create": {
       const { selection } =
         payload as HostOps["workspace.ai.create"]["payload"];
@@ -583,7 +733,18 @@ async function handleHostOp<K extends HostOpName>(
           ),
         });
       await importVault(deps.workspace, folder);
-      recents().archive(await realpath(folder));
+      const into = deps.workspace.status();
+      recents().archive(
+        await realpath(folder),
+        into
+          ? {
+              provider: into.provider,
+              origin: into.origin,
+              project: into.project,
+              name: into.profile.name,
+            }
+          : undefined,
+      );
       sendEvent(deps.mainWindow(), {
         event: "changed",
         data: { op: "vault.open" },

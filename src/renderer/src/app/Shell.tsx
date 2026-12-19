@@ -13,27 +13,21 @@ import {
 } from "react";
 import { useApp } from "../lib/store";
 import { useRouter } from "../lib/router";
+import { useVaultSwitch } from "../lib/useVaultSwitch";
 import { TitleBar } from "./TitleBar";
 import { Sidebar } from "./Sidebar";
 import { CommandPalette } from "./CommandPalette";
+import { createTarget } from "./create-target";
 
 export function Shell({ children }: { children: ReactNode }) {
   const [palette, setPalette] = useState(false);
   const [mode, setMode] = useState<"commands" | "search">("commands");
   const { menuCommand, closeVault, settings } = useApp();
-  const { navigate, route } = useRouter();
+  const { navigate, route, back, forward } = useRouter();
+  const { openFolder } = useVaultSwitch();
   const handledMenu = useRef<number | null>(null);
   const head = route.segments[0];
-  const createPath =
-    head === "subjects"
-      ? "/subjects?new=1"
-      : head === "wallets"
-        ? "/wallets?new=1"
-        : head === "cases"
-          ? "/cases?new=1"
-          : !head || head === "transactions"
-            ? "/transactions/new"
-            : null;
+  const createPath = createTarget(head)?.path ?? null;
   const openPalette = (next: "commands" | "search") => {
     setMode(next);
     setPalette(true);
@@ -57,7 +51,7 @@ export function Shell({ children }: { children: ReactNode }) {
           navigate("/subjects?new=1");
           break;
         case "vault.open":
-          navigate("/settings?open=1");
+          void openFolder();
           break;
         case "vault.close":
           void closeVault();
@@ -91,7 +85,7 @@ export function Shell({ children }: { children: ReactNode }) {
           break;
       }
     },
-    [navigate, closeVault, createPath],
+    [navigate, closeVault, createPath, openFolder],
   );
   useEffect(() => {
     const bindings = resolveShortcuts(settings?.shortcuts);
@@ -103,6 +97,29 @@ export function Shell({ children }: { children: ReactNode }) {
         document.querySelector('[data-shortcut-recording], [role="dialog"]')
       )
         return;
+      // History: ⌘[ / ⌘] on macOS, Alt+← / Alt+→ elsewhere.
+      const historyKey =
+        platform === "darwin"
+          ? e.metaKey && !e.shiftKey && !e.altKey && !e.ctrlKey
+            ? e.key === "["
+              ? "back"
+              : e.key === "]"
+                ? "forward"
+                : null
+            : null
+          : e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey
+            ? e.key === "ArrowLeft"
+              ? "back"
+              : e.key === "ArrowRight"
+                ? "forward"
+                : null
+            : null;
+      if (historyKey) {
+        e.preventDefault();
+        if (historyKey === "back") back();
+        else forward();
+        return;
+      }
       const binding = shortcutFromEvent(e, platform);
       const action =
         binding &&
@@ -114,7 +131,16 @@ export function Shell({ children }: { children: ReactNode }) {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [dispatch, settings?.shortcuts]);
+  }, [dispatch, settings?.shortcuts, back, forward]);
+  useEffect(() => {
+    // Mouse side buttons.
+    const onMouse = (e: MouseEvent) => {
+      if (e.button === 3) back();
+      else if (e.button === 4) forward();
+    };
+    window.addEventListener("mouseup", onMouse);
+    return () => window.removeEventListener("mouseup", onMouse);
+  }, [back, forward]);
   useEffect(() => {
     if (!menuCommand || handledMenu.current === menuCommand.id) return;
     handledMenu.current = menuCommand.id;

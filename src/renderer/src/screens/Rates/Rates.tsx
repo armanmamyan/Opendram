@@ -17,7 +17,7 @@ import {
   type Column,
 } from "../../components/bits";
 import { call } from "../../lib/casp";
-import { useOp } from "../../lib/store";
+import { useApp, useOp } from "../../lib/store";
 import { useRouter } from "../../lib/router";
 import { fmtDate, fmtDateTime } from "../../lib/format";
 
@@ -27,6 +27,8 @@ const RATE_RE = /^\d+(\.\d+)?$/;
 export function Rates() {
   const { t } = useI18n();
   const locale = useLocale();
+  const { workspace } = useApp();
+  const canEdit = !workspace || workspace.profile.role === "owner";
   const { route } = useRouter();
   const { data: today } = useOp(() => call("rates.today"), []);
   const [date, setDate] = useState(route.query.get("date") ?? "");
@@ -38,13 +40,10 @@ export function Rates() {
   const [failure, setFailure] = useState<EngineFailure | null>(null);
 
   const forDay = (history ?? []).filter((r) => r.date === day);
-  // Reset the inputs to what is stored when the day changes or rates reload.
   useEffect(() => {
-    const next: Record<string, string> = {};
-    for (const r of history ?? []) if (r.date === day) next[r.asset] = r.rate;
-    setValues(next);
-  }, [day, history]);
-
+    setValues({});
+    setSaved(false);
+  }, [day]);
   const coins = today?.stablecoins ?? [];
   const stored = new Map(forDay.map((r) => [r.asset, r.rate]));
   const changed = coins.filter(
@@ -53,6 +52,7 @@ export function Rates() {
   const invalid = changed.some((c) => !RATE_RE.test(values[c]!.trim()));
 
   async function save() {
+    if (!canEdit || busy) return;
     setBusy(true);
     setFailure(null);
     setSaved(false);
@@ -63,6 +63,7 @@ export function Rates() {
           asset,
           rate: values[asset]!.trim(),
         });
+      setValues({});
       setSaved(true);
       reload();
     } catch (err) {
@@ -105,22 +106,23 @@ export function Rates() {
       key: "remove",
       header: "",
       width: "48px",
-      cell: (r) => (
-        <Button
-          variant="ghost"
-          size="icon"
-          aria-label={t("rates.remove")}
-          title={t("rates.remove")}
-          onClick={(e) => {
-            e.stopPropagation();
-            void call("rates.remove", { date: r.date, asset: r.asset }).then(
-              reload,
-            );
-          }}
-        >
-          <Trash2 aria-hidden />
-        </Button>
-      ),
+      cell: (r) =>
+        canEdit && (
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label={t("rates.remove")}
+            title={t("rates.remove")}
+            onClick={(e) => {
+              e.stopPropagation();
+              void call("rates.remove", { date: r.date, asset: r.asset })
+                .then(reload)
+                .catch((err) => setFailure(failureOf(err)));
+            }}
+          >
+            <Trash2 aria-hidden />
+          </Button>
+        ),
     },
   ];
 
@@ -171,7 +173,7 @@ export function Rates() {
         ) : (
           <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
             {coins.map((c) => {
-              const v = values[c] ?? "";
+              const v = values[c] ?? stored.get(c) ?? "";
               const bad = v.trim() !== "" && !RATE_RE.test(v.trim());
               return (
                 <Field
@@ -182,6 +184,7 @@ export function Rates() {
                 >
                   <Input
                     id={`rate-${c}`}
+                    readOnly={!canEdit || busy}
                     inputMode="decimal"
                     value={v}
                     onChange={(e) => {
@@ -197,21 +200,25 @@ export function Rates() {
             })}
           </div>
         )}
-        <p className="text-muted-foreground text-xs">{t("rates.hint")}</p>
+        <p className="text-muted-foreground text-xs">
+          {t(canEdit ? "rates.hint" : "workspace.error.OWNER_REQUIRED")}
+        </p>
         <ErrorBanner failure={failure} />
-        <div className="flex items-center justify-end gap-3">
-          {saved ? (
-            <span className="text-muted-foreground text-xs" role="status">
-              {t("rates.saved")}
-            </span>
-          ) : null}
-          <Button
-            type="submit"
-            disabled={busy || !day || changed.length === 0 || invalid}
-          >
-            {t("rates.save")}
-          </Button>
-        </div>
+        {canEdit && (
+          <div className="flex items-center justify-end gap-3">
+            {saved ? (
+              <span className="text-muted-foreground text-xs" role="status">
+                {t("rates.saved")}
+              </span>
+            ) : null}
+            <Button
+              type="submit"
+              disabled={busy || !day || changed.length === 0 || invalid}
+            >
+              {t("rates.save")}
+            </Button>
+          </div>
+        )}
       </form>
       <section className="mt-8">
         <SectionTitle>{t("rates.history")}</SectionTitle>

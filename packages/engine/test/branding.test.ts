@@ -18,12 +18,12 @@ test("new vaults use Open Dram branding and old vault folders still reopen", asy
       assert.doesNotMatch(text, /RegTech|regtech/);
     }
     await engine.close();
-    const legacy = path.join(dir, "Existing.regtech");
-    await rename(vaultPath, legacy);
+    const renamed = path.join(dir, "Renamed folder");
+    await rename(vaultPath, renamed);
     const reopened = unwrap(
-      await engine.invoke("vault.open", { path: legacy }),
+      await engine.invoke("vault.open", { path: renamed }),
     );
-    assert.equal(reopened.path, legacy);
+    assert.equal(reopened.path, renamed);
     assert.equal(reopened.displayName, "Test Desk");
     assert.equal(reopened.chainOk, true);
   });

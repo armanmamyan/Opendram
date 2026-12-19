@@ -116,7 +116,7 @@ export function SubjectFormDialog({
   const [resetCount, setResetCount] = useState(0);
   const [dirty, setDirty] = useState(false);
   const [busy, startTransition] = useTransition();
-  const [f, setF] = useState<SubjectFormState>({});
+  const [f, setF] = useState<SubjectFormState & { rev?: number }>({});
   const [extras, setExtras] = useState<Record<string, unknown>>({});
   const [storedExtras, setStoredExtras] = useState<Record<string, unknown>>({});
   const [failure, setFailure] = useState<EngineFailure | null>(null);
@@ -133,8 +133,11 @@ export function SubjectFormDialog({
   const required = (key: string): boolean =>
     pack?.fields[key]?.required ?? false;
   useEffect(() => {
-    if (open) {
+    if (!open) {
       setDirty(false);
+      return;
+    }
+    if (!dirty) {
       setFailure(null);
       setShowKycErrors(false);
       setManualTouched(false);
@@ -172,10 +175,10 @@ export function SubjectFormDialog({
       setStoredExtras(rawExtras);
       setExtras(rawExtras);
     }
-  }, [open, existing, pack, resetCount]);
+  }, [open, dirty, existing, pack, resetCount]);
   useEffect(() => {
-    if (open) setMethod(defaultMethod);
-  }, [open, defaultMethod, resetCount]);
+    if (open && !dirty) setMethod(defaultMethod);
+  }, [open, dirty, defaultMethod, resetCount]);
   // Until the operator edits the manual block, keep its defaults in step with identity.
   useEffect(() => {
     if (!manualTouched)
@@ -218,7 +221,7 @@ export function SubjectFormDialog({
       else if (existing) payload.extras = {};
       const rec = await call("subject.upsert", {
         subject: payload,
-        expectedRevision: existing?.rev,
+        expectedRevision: f.rev,
       });
       // KYC follows the saved user (spec §3.4–3.6). The user is kept even if
       // this half fails; the user page then offers Retry Sumsub or Manual.
@@ -244,6 +247,7 @@ export function SubjectFormDialog({
       }
       if (another && !existing && kycMethod !== "sumsub" && !kyc?.error) {
         toast.success(t("desktop.created", { name: rec.meta.displayName }));
+        setDirty(false);
         setResetCount((n) => n + 1);
         requestAnimationFrame(() =>
           document.getElementById("sf-displayName")?.focus(),
@@ -300,7 +304,11 @@ export function SubjectFormDialog({
             startTransition(() => submit());
           }}
         >
-          <ErrorBanner failure={failure} />
+          {dirty && existing && existing.rev !== f.rev ? (
+            <ErrorBanner message={t("workspace.recordConflict")} />
+          ) : (
+            <ErrorBanner failure={failure} />
+          )}
           <div className="grid grid-cols-2 gap-3">
             <Field
               label={existing ? t("subjects.form.kind") : t("kyc.new.type")}

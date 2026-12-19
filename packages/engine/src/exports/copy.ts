@@ -115,7 +115,7 @@ const hy: Record<CopyKey, string> = {
   documents: "Փաստաթղթեր",
   kyc: "Նույնականացում",
   profile: "Անձնական տվյալներ",
-  userDossier: "Օգտատիրոջ գործ",
+  userDossier: "Հաճախորդի գործ",
   generated: "ստեղծված է {when}",
   internal: "(ներքին)",
   latestBreakdown: "Վերջին գնահատման բաժանում · {form} v{version}",

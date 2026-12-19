@@ -3,15 +3,11 @@ import { formatShortcut, resolveShortcuts } from "../../../shared/shortcuts";
 import { useI18n } from "@apollo/kit";
 import {
   ArrowLeftRight,
-  ChevronDown,
   Coins,
-  CircleHelp,
-  Clock3,
   Files,
-  FolderOpen,
   House,
   Search,
-  ShoppingCart,
+  ClipboardList,
   Settings,
   SquarePen,
   Upload,
@@ -20,51 +16,28 @@ import {
   Wallet,
 } from "lucide-react";
 import { cn } from "@apollo/ui";
-import { call, platform } from "../lib/casp";
-import { useApp, useOp } from "../lib/store";
+import { platform } from "../lib/casp";
+import { useApp } from "../lib/store";
 import { Link, useRouter } from "../lib/router";
+import { VaultSwitcher } from "./VaultSwitcher";
+import { UpdateNotice } from "../components/UpdateNotice";
 
 const pages = [
   ["/", "dashboard", House],
   ["/subjects", "subjects", Users],
   ["/wallets", "wallets", Wallet],
   ["/transactions", "transactions", ArrowLeftRight],
-  ["/orders", "orders", ShoppingCart],
+  ["/orders", "orders", ClipboardList],
   ["/rates", "rates", Coins],
   ["/cases", "cases", Files],
   ["/exports", "exports", Upload],
 ] as const;
 export function Sidebar({ onSearch }: { onSearch: () => void }) {
   const { t } = useI18n();
-  const {
-    vault,
-    workspace,
-    showWorkspace,
-    naming,
-    auth,
-    recents,
-    openVault,
-    settings,
-  } = useApp();
-  const { route, navigate } = useRouter();
+  const { workspace, naming, auth, settings } = useApp();
+  const { route } = useRouter();
   const head = route.segments[0];
   const bindings = resolveShortcuts(settings?.shortcuts);
-  const { data: subjects } = useOp(
-    () => call("subject.list", { limit: 4 }),
-    [],
-  );
-  const create =
-    head === "subjects"
-      ? ["/subjects?new=1", "subjects.new"]
-      : head === "wallets"
-        ? ["/wallets?new=1", "wallets.new"]
-        : head === "cases"
-          ? ["/cases?new=1", "cases.new"]
-          : head === "orders"
-            ? ["/orders?new=1", "orders.new"]
-            : !head || head === "transactions"
-              ? ["/transactions/new", "tx.new"]
-              : null;
   const signedIn = auth?.state === "signedIn" || auth?.state === "offlineGrace";
   return (
     <div className="sidebar-inner">
@@ -76,49 +49,27 @@ export function Sidebar({ onSearch }: { onSearch: () => void }) {
       >
         <BrandLogo className="w-24" />
       </div>
+      <VaultSwitcher />
       <div className="sidebar-actions">
-        {create && (
-          <button className="sidebar-link" onClick={() => navigate(create[0]!)}>
-            <SquarePen aria-hidden />
-            <span>{t(create[1]!)}</span>
-            <kbd>{formatShortcut(bindings["record.new"], platform)}</kbd>
-          </button>
-        )}
+        {/* Always the core action; each page has its own "New …" button. */}
+        <Link
+          to="/transactions/new"
+          className="sidebar-link"
+          aria-current={
+            head === "transactions" && route.segments[1] === "new"
+              ? "page"
+              : undefined
+          }
+        >
+          <SquarePen aria-hidden />
+          <span>{t("tx.new")}</span>
+        </Link>
         <button className="sidebar-link" onClick={onSearch}>
           <Search aria-hidden />
           <span>{t("common.search")}</span>
           <kbd>{formatShortcut(bindings.palette, platform)}</kbd>
         </button>
       </div>
-      <details className="sidebar-vault" data-tour="vault-name">
-        <summary>
-          <span className="truncate">
-            {vault?.displayName ?? t("desktop.workspace")}
-          </span>
-          <ChevronDown aria-hidden />
-        </summary>
-        <div className="sidebar-vault-menu">
-          {recents
-            .filter((r) => r.path !== vault?.path)
-            .slice(0, 5)
-            .map((r) => (
-              <button
-                key={r.path}
-                onClick={() => void openVault(r.path).then(() => navigate("/"))}
-              >
-                <FolderOpen aria-hidden />
-                <span className="truncate">
-                  {r.displayName}
-                  {r.archived ? ` · ${t("workspace.archived")}` : ""}
-                </span>
-              </button>
-            ))}
-          <button onClick={showWorkspace}>{t("workspace.title")}</button>
-          <button onClick={() => navigate("/settings?open=1")}>
-            {t("settings.vault.switch")}…
-          </button>
-        </div>
-      </details>
       <nav aria-label={t("desktop.workspace")} className="sidebar-nav">
         {pages.map(([to, key, Icon]) => (
           <Link
@@ -142,53 +93,35 @@ export function Sidebar({ onSearch }: { onSearch: () => void }) {
           </Link>
         ))}
       </nav>
-      {subjects?.length ? (
-        <section className="sidebar-recent">
-          <p className="sidebar-caption">{t("desktop.usersQuickAccess")}</p>
-          {subjects.map((s) => (
-            <Link
-              className="sidebar-link"
-              key={s.id}
-              to={`/subjects/${s.id}`}
-              aria-current={route.segments[1] === s.id ? "page" : undefined}
-            >
-              <Clock3 aria-hidden />
-              <span className="truncate">{s.displayName}</span>
-            </Link>
-          ))}
-        </section>
-      ) : null}
       <div className="sidebar-bottom">
-        <Link
-          to="/help"
-          className="sidebar-link"
-          data-tour="rail-help"
-          aria-current={head === "help" ? "page" : undefined}
-        >
-          <CircleHelp aria-hidden />
-          <span>{t("nav.help")}</span>
-        </Link>
+        <UpdateNotice className="mx-1 mb-2 text-xs" />
         <Link
           to="/settings"
           className="sidebar-link"
           data-tour="rail-settings"
-          aria-current={head === "settings" ? "page" : undefined}
+          aria-current={
+            head === "settings" || head === "team" || head === "help"
+              ? "page"
+              : undefined
+          }
         >
           <Settings aria-hidden />
           <span>{t("nav.settings")}</span>
         </Link>
         {workspace ? (
-          <button
-            type="button"
-            className="sidebar-account text-left"
-            onClick={showWorkspace}
-          >
+          <Link to="/team" className="sidebar-account">
             <UserRound aria-hidden />
             <span className="min-w-0">
               <span className="block truncate">{workspace.profile.email}</span>
-              <small>{t(`workspace.role.${workspace.profile.role}`)}</small>
+              <small role="status">
+                {t(
+                  workspace.offline
+                    ? "workspace.reconnecting"
+                    : `workspace.role.${workspace.profile.role}`,
+                )}
+              </small>
             </span>
-          </button>
+          </Link>
         ) : (
           <Link
             to="/settings?section=account"

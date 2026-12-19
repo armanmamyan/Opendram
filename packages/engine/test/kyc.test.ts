@@ -3,6 +3,7 @@ import { readFile, readdir, writeFile, rm } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
 import { Engine } from "../src/protocol/engine.ts";
+import { SCHEMA_VERSION } from "../src/schema/enums.ts";
 import { hashRecord } from "../src/vault/canonical.ts";
 import {
   approveKyc,
@@ -39,7 +40,7 @@ test("new users start at not_started and cannot be booked until approved", async
     await approveKyc(engine, person.meta.id);
     const posted = unwrap(await engine.invoke("tx.post", { id: draft.id }));
     assert.equal(posted.status, "posted");
-    assert.equal(posted.schemaVersion, 2);
+    assert.equal(posted.schemaVersion, SCHEMA_VERSION);
   });
 });
 

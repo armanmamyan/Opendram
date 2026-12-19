@@ -172,7 +172,7 @@ test("copied vault folder keeps pack snapshot and can switch packs", async () =>
         }),
       }),
     );
-    const copyPath = path.join(dir, "Copy.regtech");
+    const copyPath = path.join(dir, "Copy.opendram");
     await cp(vaultPath, copyPath, { recursive: true });
     await rm(path.join(copyPath, ".lock"), { force: true });
     const copy = new Engine({ actor: "test" });
@@ -400,28 +400,4 @@ test("pack.customize rejects duplicate keys, built-in collisions, and empty drop
     await engine.close();
     await rm(dir, { recursive: true, force: true });
   }
-});
-
-test("legacy vault without pack metadata opens as AM-2026", async () => {
-  await withVault(async ({ engine, vaultPath }) => {
-    await engine.close();
-    const yamlPath = path.join(vaultPath, "vault.yaml");
-    const text = await readFile(yamlPath, "utf8");
-    const stripped = text
-      .split("\n")
-      .filter((line) => !line.startsWith("  pack:") && !line.startsWith("    "))
-      .join("\n");
-    await writeFile(yamlPath, stripped);
-    await rm(path.join(vaultPath, "config", "pack.yaml"), { force: true });
-    await rm(path.join(vaultPath, "config", "fields.yaml"), { force: true });
-    const legacy = new Engine({ actor: "test" });
-    try {
-      const stat = unwrap(
-        await legacy.invoke("vault.open", { path: vaultPath }),
-      );
-      assert.equal(stat.pack.id, "AM-2026");
-    } finally {
-      await legacy.close();
-    }
-  });
 });

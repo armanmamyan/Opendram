@@ -137,6 +137,10 @@ export class VaultPaths {
   txDraft(id: string) {
     return path.join(this.txDraftsDir, `${id}.json`);
   }
+  /** Operational events on posted rows (signature, settlement, exports). */
+  get txEventsJsonl() {
+    return path.join(this.txDir, "events.jsonl");
+  }
   get linksDir() {
     return path.join(this.root, "links");
   }
@@ -197,9 +201,6 @@ export class VaultPaths {
   }
   get indexDir() {
     return path.join(this.root, ".index");
-  }
-  get bakDir() {
-    return path.join(this.root, ".bak");
   }
 
   /** Seed overlay: everything demo lives here so removal is one rm -rf. */

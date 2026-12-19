@@ -3,9 +3,11 @@ import {
   caseInputSchema,
   caseSchema,
   type CaseInput,
+  type CaseKind,
   type CaseRecord,
   type CaseRecordMeta,
   type CaseStatus,
+  type Locale,
 } from "../schema/index.ts";
 import { EngineError } from "../protocol/errors.ts";
 import { newId } from "./ids.ts";
@@ -16,17 +18,20 @@ import type { Vault } from "./vault.ts";
 export interface CaseListItem extends CaseRecordMeta {
   subjectName: string | null;
   walletLabel: string | null;
+  /** Local number of the linked transaction, for a "#12" link. */
+  txLocalNo: number | null;
 }
 
 export function listCases(
   vault: Vault,
-  q: { status?: CaseStatus | "all"; subjectId?: string } = {},
+  q: { status?: CaseStatus | "all"; subjectId?: string; txId?: string } = {},
 ): CaseListItem[] {
   const out: CaseListItem[] = [];
   for (const rec of vault.state.cases.values()) {
     const m = rec.meta;
     if (q.status && q.status !== "all" && m.status !== q.status) continue;
     if (q.subjectId && m.subjectId !== q.subjectId) continue;
+    if (q.txId && m.txId !== q.txId) continue;
     out.push(decorateCase(vault, m));
   }
   out.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
@@ -41,6 +46,7 @@ function decorateCase(vault: Vault, m: CaseRecordMeta): CaseListItem {
       ? (vault.state.subjects.get(m.subjectId)?.meta.displayName ?? null)
       : null,
     walletLabel: wallet ? wallet.label || wallet.address : null,
+    txLocalNo: m.txId ? (vault.state.txs.get(m.txId)?.localNo ?? null) : null,
   };
 }
 
@@ -110,4 +116,93 @@ export async function upsertCase(
     { status: meta.status, kind: meta.kind },
   );
   return rec;
+}
+
+const AUTO_COPY: Record<
+  "kycRejected" | "txFailed" | "note",
+  Record<Locale, string>
+> = {
+  kycRejected: {
+    hy: "KYC-ն մերժվել է",
+    ru: "KYC отклонён",
+    en: "KYC rejected",
+  },
+  txFailed: {
+    hy: "Գործարքը չի անցել ստուգումը",
+    ru: "Сделка не прошла проверку",
+    en: "Transaction failed screening",
+  },
+  note: {
+    hy: "Դեպքը բացվել է ինքնաբերաբար։",
+    ru: "Кейс открыт автоматически.",
+    en: "Opened automatically.",
+  },
+};
+
+/**
+ * A failed check must not depend on someone remembering to open a case.
+ * Opens one unless an unresolved case of the same kind already covers the
+ * same transaction (or, without a transaction, the same customer).
+ */
+async function openAutoCase(
+  vault: Vault,
+  input: {
+    kind: CaseKind;
+    title: string;
+    subjectId: string | null;
+    txId: string | null;
+    detail?: string;
+  },
+): Promise<CaseRecord | null> {
+  for (const rec of vault.state.cases.values()) {
+    const m = rec.meta;
+    if (m.kind !== input.kind) continue;
+    if (m.status !== "open" && m.status !== "in_review") continue;
+    if (
+      input.txId
+        ? m.txId === input.txId
+        : !m.txId && m.subjectId === input.subjectId
+    )
+      return null;
+  }
+  const note = AUTO_COPY.note[vault.state.config.locale];
+  return upsertCase(vault, {
+    title: input.title,
+    kind: input.kind,
+    subjectId: input.subjectId,
+    txId: input.txId,
+    body: input.detail ? `${note}\n\n${input.detail}\n` : `${note}\n`,
+  });
+}
+
+/** KYC ended in a rejection: the customer goes to Cases for follow-up. */
+export async function openKycRejectedCase(
+  vault: Vault,
+  subjectId: string,
+): Promise<CaseRecord | null> {
+  const subject = vault.state.subjects.get(subjectId)?.meta;
+  if (!subject || subject.deletedAt) return null;
+  return openAutoCase(vault, {
+    kind: "kyc_gap",
+    title: `${AUTO_COPY.kycRejected[vault.state.config.locale]} · ${subject.displayName}`,
+    subjectId,
+    txId: null,
+  });
+}
+
+/** Screening blocked the transaction: it goes to Cases for a decision. */
+export async function openTxFailedCase(
+  vault: Vault,
+  txId: string,
+  factors: readonly string[],
+): Promise<CaseRecord | null> {
+  const tx = vault.state.txs.get(txId);
+  if (!tx) return null;
+  return openAutoCase(vault, {
+    kind: "alert",
+    title: `${AUTO_COPY.txFailed[vault.state.config.locale]} · #${tx.localNo}`,
+    subjectId: tx.primarySubjectId,
+    txId,
+    detail: factors.map((f) => `- ${f}`).join("\n"),
+  });
 }

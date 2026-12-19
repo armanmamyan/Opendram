@@ -176,7 +176,7 @@ export function Exports() {
       <div className="mt-4 space-y-2">
         <ErrorBanner failure={failure} />
         {result ? (
-          <div className="border-border bg-card rounded-md border px-4 py-3 text-sm">
+          <div className="border-border flex flex-col items-start gap-2 bg-card rounded-md border px-4 py-3 text-sm">
             <p className="font-medium">
               {t("exports.done", { path: result.path })}
             </p>

@@ -15,6 +15,7 @@ import { removeIfExists, writeAtomic } from "./fs.ts";
 import { newId } from "./ids.ts";
 import { appendJsonl } from "./jsonl.ts";
 import { setSubjectTx, setWalletTx } from "./links.ts";
+import { validateOrderLeg, recordOrderLeg } from "./orders.ts";
 import { mul } from "./money.ts";
 import { checkRequired, validateExtras } from "./pack-apply.ts";
 import { applyEconomicsRules } from "./tx-economics.ts";
@@ -22,6 +23,13 @@ import { applyRateRules } from "./rates.ts";
 import { monthKey } from "./time.ts";
 import { validate } from "./validate.ts";
 import { assertKycApproved } from "./kyc.ts";
+import {
+  applyDealToInput,
+  dealWalletSides,
+  finalizeDealForPosting,
+} from "./deal.ts";
+import { txOperationalState, type TxOperationalState } from "./tx-events.ts";
+import { DEAL_LEDGER_KEYS } from "../deal/ledger-fields.ts";
 import type { Vault } from "./vault.ts";
 
 export interface TxListItem extends Transaction {
@@ -31,6 +39,8 @@ export interface TxListItem extends Transaction {
   toWalletLabel: string | null;
   /** Set when a void/adjustment row points at this one. */
   replacedById: string | null;
+  /** Signature, per-movement settlement and exports (transactions/events.jsonl). */
+  operational: TxOperationalState;
 }
 
 export interface TxListQuery {
@@ -63,6 +73,7 @@ export function decorateTx(vault: Vault, tx: Transaction): TxListItem {
     fromWalletLabel: label(tx.fromWalletId),
     toWalletLabel: label(tx.toWalletId),
     replacedById,
+    operational: txOperationalState(vault, tx),
   };
 }
 
@@ -165,18 +176,23 @@ function buildDraft(
   vault: Vault,
   raw: unknown,
 ): { draft: TransactionDraft; existing: TransactionDraft | undefined } {
-  const input = validate(transactionInputSchema, raw);
+  const input = validate(transactionInputSchema, applyDealToInput(vault, raw));
   const now = vault.now();
+  // A client may choose the id of a new record, so a retried post or save
+  // can never create a second row; an id already on the chain is refused.
+  if (input.id && vault.state.txs.has(input.id))
+    throw new EngineError("TX_ALREADY_POSTED", { field: "id" });
   const existing = input.id ? vault.state.drafts.get(input.id) : undefined;
   validateExtras(vault, "tx", input.extras, existing?.extras);
-  if (input.id && !existing) {
-    if (vault.state.txs.has(input.id))
-      throw new EngineError("TX_ALREADY_POSTED", { field: "id" });
-    throw new EngineError("NOT_FOUND", { field: "id", detail: input.id });
-  }
+  // Removing the deal from a draft also drops the fields it had mirrored, so
+  // nothing derived from the old deal survives into a plain row.
+  const base =
+    existing?.deal && input.deal === null
+      ? omitKeys(existing, DEAL_LEDGER_KEYS)
+      : existing;
   const draft: TransactionDraft = transactionDraftSchema.parse({
-    ...(existing ?? {
-      id: newId("tx"),
+    ...(base ?? {
+      id: input.id ?? newId("tx"),
       schemaVersion: SCHEMA_VERSION,
       localNo: 0,
       createdAt: now,
@@ -223,6 +239,15 @@ export async function deleteDraft(vault: Vault, id: string): Promise<void> {
 }
 
 function businessFields(input: TransactionInput, existing?: TransactionDraft) {
+  if (
+    input.startedAt &&
+    input.endedAt &&
+    Date.parse(input.endedAt) < Date.parse(input.startedAt)
+  )
+    throw new EngineError("VALIDATION", {
+      field: "endedAt",
+      detail: "end date is before the start date",
+    });
   const valueAt = input.valueAt ?? input.bookedAt;
   const notional =
     input.notionalQuote ??
@@ -268,12 +293,13 @@ export async function postTransaction(
     // Direct post: build in memory only, so a validation failure leaves no stray draft file.
     draft = buildDraft(vault, input.tx).draft;
   }
-  const candidate = {
+  const candidate = finalizeDealForPosting(vault, {
     ...draft,
     schemaVersion: SCHEMA_VERSION,
     status: "posted" as const,
     replacesId: null,
-  };
+  });
+  validateOrderLeg(vault, candidate);
   validateForPosting(vault, candidate, draft.extras);
   if (candidate.primarySubjectId && candidate.kind !== "internal")
     assertKycApproved(vault, candidate.primarySubjectId);
@@ -281,6 +307,7 @@ export async function postTransaction(
   await removeIfExists(vault.paths.txDraft(draft.id));
   vault.state.drafts.delete(draft.id);
   await upsertLinks(vault, row);
+  await recordOrderLeg(vault, row);
   await vault.audit("tx.posted", "tx", row.id, {
     localNo: row.localNo,
     direction: row.direction,
@@ -350,9 +377,13 @@ export async function adjustTransaction(
     ...stripChain(original),
     ...("notionalQuote" in patch ? {} : { notionalQuote: null }),
   };
-  const merged = transactionInputSchema.parse({ ...base, ...patch });
+  // A deal row is recalculated from the corrected deal (or the original one)
+  // and re-snapshotted below; its ledger fields are derived again.
+  const merged = transactionInputSchema.parse(
+    applyDealToInput(vault, { ...base, ...patch }),
+  );
   const fields = businessFields(merged);
-  const candidate = {
+  const candidate = finalizeDealForPosting(vault, {
     ...original,
     ...fields,
     schemaVersion: SCHEMA_VERSION,
@@ -367,7 +398,7 @@ export async function adjustTransaction(
     updatedBy: vault.actor,
     rev: 1,
     localNo: original.localNo,
-  };
+  });
   validateForPosting(vault, candidate, original.extras);
   const row = await appendChained(vault, candidate);
   await upsertLinks(vault, row);
@@ -483,6 +514,22 @@ async function appendChained(
 }
 
 async function upsertLinks(vault: Vault, row: Transaction): Promise<void> {
+  await upsertPrimaryLinks(vault, row);
+  // Every wallet a deal settles to or from, beyond the primary movement.
+  for (const [walletId, side] of dealWalletSides(row.deal)) {
+    if (walletId === row.fromWalletId || walletId === row.toWalletId) continue;
+    await setWalletTx(
+      vault,
+      { walletId, txId: row.id, side },
+      { silent: true },
+    );
+  }
+}
+
+async function upsertPrimaryLinks(
+  vault: Vault,
+  row: Transaction,
+): Promise<void> {
   if (row.primarySubjectId)
     await setSubjectTx(
       vault,
@@ -542,6 +589,12 @@ function stripChain(tx: Transaction) {
     ...rest
   } = tx;
   return rest;
+}
+
+function omitKeys<T extends object>(o: T, keys: readonly string[]): T {
+  const out = { ...o } as Record<string, unknown>;
+  for (const k of keys) delete out[k];
+  return out as T;
 }
 
 function stripUndef<T extends Record<string, unknown>>(o: T): Partial<T> {

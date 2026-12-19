@@ -3,6 +3,8 @@ export * from "./primitives.ts";
 export * from "./subject.ts";
 export * from "./wallet.ts";
 export * from "./transaction.ts";
+export * from "./deal.ts";
+export * from "./tx-event.ts";
 export * from "./link.ts";
 export * from "./case.ts";
 export * from "./vault-config.ts";

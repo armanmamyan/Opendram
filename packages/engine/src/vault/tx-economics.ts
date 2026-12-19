@@ -69,7 +69,10 @@ function isZeroQty(qty: string): boolean {
   return /^0+(\.0+)?$/.test(qty);
 }
 
-function assertRefSafe(field: string, value: string | null | undefined): void {
+export function assertRefSafe(
+  field: string,
+  value: string | null | undefined,
+): void {
   if (!present(value)) return;
   const compact = String(value).replace(/[\s-]/g, "");
   if (IBAN_RE.test(compact) || PAN_RE.test(compact))

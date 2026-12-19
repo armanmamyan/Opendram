@@ -3,6 +3,7 @@ import { readFile, writeFile, cp, rm } from "node:fs/promises";
 import path from "node:path";
 import { test } from "node:test";
 import { Engine } from "../src/protocol/engine.ts";
+import { SCHEMA_VERSION } from "../src/schema/enums.ts";
 import {
   expectFail,
   personAndWallets,
@@ -12,7 +13,7 @@ import {
   withVault,
 } from "./helpers.ts";
 
-test("legacy vault resolves to AM-2026", async () => {
+test("a new vault uses the AM-2026 pack", async () => {
   await withVault(async ({ engine }) => {
     const result = unwrap(await engine.invoke("pack.get", undefined));
     assert.equal(result.id, "AM-2026");
@@ -383,7 +384,7 @@ test("a copied vault folder opens on a fresh engine with identical content", asy
       );
       unwrap(await engine.invoke("vault.close", undefined));
 
-      const copy = path.join(dir, "Copy.regtech");
+      const copy = path.join(dir, "Copy.opendram");
       await cp(vaultPath, copy, { recursive: true });
       await rm(path.join(copy, ".lock"), { force: true });
 
@@ -422,7 +423,7 @@ test("refuses to open a vault newer than the engine", async () => {
     await writeFile(
       yaml,
       (await readFile(yaml, "utf8")).replace(
-        "schemaVersion: 2",
+        `schemaVersion: ${SCHEMA_VERSION}`,
         "schemaVersion: 99",
       ),
       "utf8",

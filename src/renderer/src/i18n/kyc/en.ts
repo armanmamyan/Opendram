@@ -2,7 +2,7 @@
 export const kycEn = {
   "settings.kyc.sumsub.title": "Integrations · Sumsub",
   "settings.kyc.sumsub.empty":
-    "Users can still be created with Manual KYC. Connect Sumsub to generate hosted verification links.",
+    "Customers can still be created with Manual KYC. Connect Sumsub to generate hosted verification links.",
   "settings.kyc.sumsub.connect": "Connect Sumsub",
   "settings.kyc.sumsub.showMe": "Show me how",
   "settings.kyc.sumsub.displayName": "Display name",
@@ -11,10 +11,10 @@ export const kycEn = {
   "settings.kyc.sumsub.appSecret": "Secret key",
   "settings.kyc.sumsub.levelName": "Level name",
   "settings.kyc.sumsub.levelHint":
-    "The exact Sumsub level name, case-sensitive. One level is used for every new user.",
+    "The exact Sumsub level name, case-sensitive. One level is used for every new customer.",
   "settings.kyc.sumsub.keysHint":
     "Keys are encrypted in this computer's keychain. They are never written to the vault folder or the ledger.",
-  "settings.kyc.sumsub.default": "Make Sumsub the default for new users",
+  "settings.kyc.sumsub.default": "Make Sumsub the default for new customers",
   "settings.kyc.sumsub.save": "Test and connect",
   "settings.kyc.sumsub.rotateTitle": "Rotate Sumsub keys",
   "settings.kyc.sumsub.token": "Token",
@@ -26,36 +26,43 @@ export const kycEn = {
   "settings.kyc.sumsub.rotate": "Rotate keys",
   "settings.kyc.sumsub.disconnect": "Disconnect",
   "settings.kyc.sumsub.disconnectBody":
-    "New users fall back to Manual KYC. The keys stay encrypted on this computer until you rotate them, and existing KYC records are kept.",
+    "New customers fall back to Manual KYC. The keys stay encrypted on this computer until you rotate them, and existing KYC records are kept.",
   "settings.kyc.sumsub.reconnect": "Reconnect",
   "settings.kyc.sumsub.disabled": "Disconnected",
   "settings.kyc.sumsub.active": "Connected",
   "settings.kyc.sumsub.webhook":
-    "This app has no public web address, so Sumsub cannot call it back. When the client has finished, open the user and press Fetch status.",
+    "This app has no public web address, so Sumsub cannot call it back. When the client has finished, open the customer and press Fetch status.",
   "settings.kyc.sumsub.keysMissing":
     "The keys for this connection are not on this computer. Use Rotate keys to enter them here.",
   "settings.kyc.sumsub.noKeychain":
     "This computer has no system keychain available, so Sumsub keys cannot be stored safely here.",
   "settings.kyc.default.title": "Default KYC method",
   "settings.kyc.default.hint":
-    "Used for every new user. Manual KYC and “Create without KYC” stay available on the new-user form.",
+    "Used for every new customer. Manual KYC and “Create without KYC” stay available on the new-customer form.",
   "settings.kyc.default.sumsubDisabled": "Connect Sumsub first",
   "settings.kyc.role.title": "Desk role on this computer",
   "settings.kyc.role.hint":
-    "Operators cannot book a trade until the user's KYC is approved. Compliance and owners can approve with a written reason, which is recorded on the KYC ledger.",
+    "Operators cannot book a trade until the customer's KYC is approved. Compliance and owners can approve with a written reason, which is recorded on the KYC ledger.",
+  "settings.localUser.title": "Local account",
+  "settings.localUser.hint":
+    "Recorded as the Operator on new transactions in this vault. The role sets what you may approve.",
+  "settings.localUser.setup":
+    "This vault has no local account yet. Add one so new transactions name you as the Operator.",
+  "settings.localUser.saved": "Account saved",
 
   "kyc.method.sumsub.hint":
-    "Create the user and a hosted Sumsub link to send to the client.",
+    "Create the customer and a hosted Sumsub link to send to the client.",
   "kyc.method.manual.hint":
     "Record the document check yourself, on the same form.",
   "kyc.method.skip.hint":
-    "Create the user only. KYC can start later; booking stays locked.",
+    "Create the customer only. KYC can start later; booking stays locked.",
 
   "kyc.err.SUMSUB_AUTH":
     "Token rejected. Open Settings and check the Sumsub keys.",
   "kyc.err.SUMSUB_LEVEL":
     "Sumsub does not know the level “{level}”. Check the level name in Settings.",
-  "kyc.err.SUMSUB_DUPLICATE": "Sumsub already has an applicant for this user.",
+  "kyc.err.SUMSUB_DUPLICATE":
+    "Sumsub already has an applicant for this customer.",
   "kyc.err.SUMSUB_NOT_FOUND": "Sumsub could not find this applicant.",
   "kyc.err.SUMSUB_RATE_LIMIT":
     "Sumsub is limiting requests. Try again in a minute.",
@@ -77,18 +84,18 @@ export const kycEn = {
   "kyc.new.section": "KYC",
   "kyc.new.createLink": "Create and generate link",
   "kyc.new.createManual": "Create and save KYC",
-  "kyc.new.createOnly": "Create user",
+  "kyc.new.createOnly": "Create customer",
   "kyc.new.withoutKyc": "Create without KYC",
   "kyc.new.useManual": "Use manual KYC instead",
   "kyc.new.useSumsub": "Use Sumsub link instead",
   "kyc.new.skipNote":
-    "Only the user is created. Booking stays locked until KYC is approved.",
+    "Only the customer is created. Booking stays locked until KYC is approved.",
   "kyc.recap.connection": "Connection",
   "kyc.recap.level": "Level",
   "kyc.recap.sends": "Sent to Sumsub as hints",
   "kyc.recap.none": "Nothing yet — add an email or phone so Sumsub can prefill",
   "kyc.recap.ttl":
-    "The link works for 30 minutes. You can issue a new one from the user page.",
+    "The link works for 30 minutes. You can issue a new one from the customer page.",
 
   "kyc.manual.title": "Manual KYC",
   "kyc.manual.status": "Decision",
@@ -129,7 +136,7 @@ export const kycEn = {
   "kyc.panel.fetched": "Status updated from Sumsub.",
   "kyc.banner.linked": "Sumsub link ready. Copy it and send it to the client.",
   "kyc.banner.failed":
-    "User saved. Sumsub did not start. Retry the link or finish KYC manually.",
+    "Customer saved. Sumsub did not start. Retry the link or finish KYC manually.",
   "kyc.banner.manual": "Manual KYC saved — {status}",
 
   "kyc.event.applicant.created": "KYC record created",
@@ -152,11 +159,11 @@ export const kycEn = {
     "Only compliance or the owner can override. The desk role on this computer is operator.",
 
   "kyc.gate.locked":
-    "KYC not approved ({status}). This user cannot be booked yet.",
+    "KYC not approved ({status}). This customer cannot be booked yet.",
   "kyc.gate.operator":
-    "Ask compliance to approve this user, or finish KYC on the user page.",
+    "Ask compliance to approve this customer, or finish KYC on the customer page.",
   "kyc.gate.override": "Override KYC to book",
-  "kyc.gate.openUser": "Open user",
+  "kyc.gate.openUser": "Open customer",
 
   "subjects.filter.kyc": "KYC",
   "subjects.filter.kycAll": "Any KYC",
@@ -167,29 +174,29 @@ export const kycEn = {
     "Full guides with diagrams open on the Open Dram website, in your language.",
   "help.guide.kyc-overview": "KYC in Open Dram",
   "help.guide.sumsub-byok": "Connect Sumsub with your own keys",
-  "help.guide.kyc-new-user": "Create a user with KYC",
+  "help.guide.kyc-new-user": "Create a customer with KYC",
   "help.guide.kyc-booking-gate": "Booking and KYC overrides",
   "help.guide.kyc-reference": "KYC data reference",
 
-  "tour.kyc.title": "KYC on every user",
+  "tour.kyc.title": "KYC on every customer",
   "tour.kyc.body":
-    "Each user shows a KYC badge. Nobody can be booked until it says Approved. Help → KYC & Sumsub tour shows the whole flow.",
+    "Each customer shows a KYC badge. Nobody can be booked until it says Approved. Help → KYC & Sumsub tour shows the whole flow.",
   "tourKyc.step1.title": "Connect Sumsub once",
   "tourKyc.step1.body":
     "Paste your own Sumsub app token, secret key and level name. Open Dram tests them and keeps them in this computer's keychain.",
   "tourKyc.step2.title": "Pick the default method",
   "tourKyc.step2.body":
-    "Sumsub link, Manual KYC or no KYC. The new-user form uses it automatically — there is no method picker to click through.",
+    "Sumsub link, Manual KYC or no KYC. The new-customer form uses it automatically — there is no method picker to click through.",
   "tourKyc.step3.title": "Who is at the desk",
   "tourKyc.step3.body":
     "Operators cannot book until KYC is approved. Compliance and the owner can approve with a written reason.",
-  "tourKyc.step4.title": "New user: person or company first",
+  "tourKyc.step4.title": "New customer: person or company first",
   "tourKyc.step4.body":
-    "Choose the type, fill in identity, then Create. With Sumsub as default, the link is ready on the user page.",
+    "Choose the type, fill in identity, then Create. With Sumsub as default, the link is ready on the customer page.",
   "tourKyc.step5.title": "Two ways out, always",
   "tourKyc.step5.body":
-    "“Create without KYC” saves only the user. “Use manual KYC instead” swaps in the manual fields on the same form.",
-  "tourKyc.step6.title": "The user's KYC panel",
+    "“Create without KYC” saves only the customer. “Use manual KYC instead” swaps in the manual fields on the same form.",
+  "tourKyc.step6.title": "The customer's KYC panel",
   "tourKyc.step6.body":
     "The badge moves link sent → pending → approved, needs documents or rejected. Copy the link, press Fetch status, or finish manually.",
   "tourKyc.step7.title": "Booking is locked until approved",

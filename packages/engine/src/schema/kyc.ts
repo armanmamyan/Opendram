@@ -140,7 +140,7 @@ export const statusChangedPayload = z.object({
   dob_on_doc: isoDate.nullable(),
   inspection_id: nullableStr,
   note: nullableStr,
-  /** Optional: absent on events written before risk signals were read. */
+  /** Optional: manual status events carry no risk signals. */
   risk_signals: z.array(riskSignalSchema).optional(),
   risk_score: z.number().nullable().optional(),
   review_comment: nullableStr.optional(),

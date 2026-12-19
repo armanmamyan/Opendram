@@ -61,13 +61,16 @@ export function CaseFormDialog({
   const locale = useLocale();
   const [dirty, setDirty] = useState(false);
   const [busy, startTransition] = useTransition();
-  const [f, setF] = useState<CaseForm>({});
+  const [f, setF] = useState<CaseForm & { rev?: number }>({});
   const [failure, setFailure] = useState<EngineFailure | null>(null);
   const { data: subjects } = useOp(() => call("subject.list", {}), []);
   const { data: wallets } = useOp(() => call("wallet.list", {}), []);
   useEffect(() => {
-    if (open) {
+    if (!open) {
       setDirty(false);
+      return;
+    }
+    if (!dirty) {
       setFailure(null);
       setF(
         existing
@@ -82,7 +85,7 @@ export function CaseFormDialog({
             },
       );
     }
-  }, [open, existing, preset]);
+  }, [open, dirty, existing, preset]);
   const set = <K extends keyof CaseForm>(k: K, v: CaseForm[K]) => {
     setDirty(true);
     setF((s) => ({ ...s, [k]: v }));
@@ -109,7 +112,7 @@ export function CaseFormDialog({
               try {
                 const rec = await call("case.upsert", {
                   case: { ...f, id: existing?.id },
-                  expectedRevision: existing?.rev,
+                  expectedRevision: f.rev,
                 });
                 onOpenChange(false);
                 onSaved(rec.meta);
@@ -119,7 +122,11 @@ export function CaseFormDialog({
             });
           }}
         >
-          <ErrorBanner failure={failure} />
+          {dirty && existing && existing.rev !== f.rev ? (
+            <ErrorBanner message={t("workspace.recordConflict")} />
+          ) : (
+            <ErrorBanner failure={failure} />
+          )}
           <Field label={t("cases.form.title")} htmlFor="cf-title">
             <Input
               id="cf-title"

@@ -4,7 +4,11 @@ import {
   desktopProtocolSchemes,
   isDesktopProtocol,
 } from "../shared/branding.ts";
-import { parseWorkspaceInvite } from "../shared/workspace.ts";
+import {
+  parseWorkspaceInvite,
+  readResetLink,
+  readSignInLink,
+} from "../shared/workspace.ts";
 import { localVaultPath } from "./guards.ts";
 
 export interface DeepLink {
@@ -28,7 +32,8 @@ export function parseDeepLink(raw: string): DeepLink | null {
   if (!isDesktopProtocol(raw)) return null;
   if (url.host === "workspace") {
     try {
-      parseWorkspaceInvite(raw);
+      if (!readSignInLink(raw) && !readResetLink(raw))
+        parseWorkspaceInvite(raw);
       return { kind: "workspace", url: raw };
     } catch {
       return null;

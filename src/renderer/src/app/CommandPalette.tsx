@@ -20,10 +20,16 @@ import {
   Settings,
   LayoutDashboard,
   Compass,
+  Coins,
+  HardDrive,
+  LayoutGrid,
+  ClipboardList,
 } from "lucide-react";
-import { invoke } from "../lib/casp";
+import { invoke, isElectron } from "../lib/casp";
 import { useRouter } from "../lib/router";
+import { searchLabels } from "../lib/search-labels";
 import { useApp } from "../lib/store";
+import { useVaultSwitch } from "../lib/useVaultSwitch";
 
 /** ⌘K: navigation + actions + live search over subjects, wallets, txs, cases. */
 export function CommandPalette({
@@ -35,9 +41,10 @@ export function CommandPalette({
   mode: "commands" | "search";
   onOpenChange: (o: boolean) => void;
 }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const { navigate } = useRouter();
-  const { vault } = useApp();
+  const { vault, naming } = useApp();
+  const { openFolder, toStart } = useVaultSwitch();
   const [q, setQ] = useState("");
   const [hits, setHits] = useState<SearchHit[]>([]);
 
@@ -101,16 +108,18 @@ export function CommandPalette({
           <CommandGroup heading={t("palette.recent")}>
             {hits.map((h) => {
               const Icon = iconFor(h.type);
+              const { title, subtitle } = searchLabels(h, locale);
               return (
                 <CommandItem
                   key={`${h.type}-${h.id}`}
-                  value={`${h.title} ${h.subtitle} ${h.id}`}
+                  value={`${title} ${subtitle} ${h.id}`}
+                  keywords={[h.title, h.subtitle]}
                   onSelect={() => go(pathFor(h))}
                 >
                   <Icon aria-hidden />
-                  <span className="truncate">{h.title}</span>
+                  <span className="truncate">{title}</span>
                   <span className="text-muted-foreground ml-auto truncate text-xs">
-                    {h.subtitle}
+                    {subtitle}
                   </span>
                 </CommandItem>
               );
@@ -128,8 +137,36 @@ export function CommandPalette({
             <CommandItem onSelect={() => go("/wallets?new=1")}>
               <Plus aria-hidden /> {t("wallets.new")}
             </CommandItem>
+            {isElectron && (
+              <CommandItem
+                keywords={[
+                  "Supabase",
+                  t("workspace.invite"),
+                  t("workspace.join"),
+                ]}
+                onSelect={() => go("/team")}
+              >
+                <Users aria-hidden /> {t("workspace.title")}
+              </CommandItem>
+            )}
             <CommandItem onSelect={() => go("/?tour=1")}>
               <Compass aria-hidden /> {t("help.tour")}
+            </CommandItem>
+            <CommandItem
+              onSelect={() => {
+                onOpenChange(false);
+                void openFolder();
+              }}
+            >
+              <HardDrive aria-hidden /> {t("switcher.openFolder")}
+            </CommandItem>
+            <CommandItem
+              onSelect={() => {
+                onOpenChange(false);
+                void toStart();
+              }}
+            >
+              <LayoutGrid aria-hidden /> {t("switcher.start")}
             </CommandItem>
           </CommandGroup>
         ) : null}
@@ -138,16 +175,23 @@ export function CommandPalette({
             <LayoutDashboard aria-hidden /> {t("nav.dashboard")}
           </CommandItem>
           <CommandItem onSelect={() => go("/subjects")}>
-            <Users aria-hidden /> {t("nav.subjects")}
+            <Users aria-hidden /> {naming?.subjects ?? t("nav.subjects")}
           </CommandItem>
           <CommandItem onSelect={() => go("/wallets")}>
-            <Wallet aria-hidden /> {t("nav.wallets")}
+            <Wallet aria-hidden /> {naming?.wallets ?? t("nav.wallets")}
           </CommandItem>
           <CommandItem onSelect={() => go("/transactions")}>
-            <ArrowLeftRight aria-hidden /> {t("nav.transactions")}
+            <ArrowLeftRight aria-hidden />{" "}
+            {naming?.transactions ?? t("nav.transactions")}
+          </CommandItem>
+          <CommandItem onSelect={() => go("/orders")}>
+            <ClipboardList aria-hidden /> {t("nav.orders")}
+          </CommandItem>
+          <CommandItem onSelect={() => go("/rates")}>
+            <Coins aria-hidden /> {t("nav.rates")}
           </CommandItem>
           <CommandItem onSelect={() => go("/cases")}>
-            <FolderOpen aria-hidden /> {t("nav.cases")}
+            <FolderOpen aria-hidden /> {naming?.cases ?? t("nav.cases")}
           </CommandItem>
           <CommandItem onSelect={() => go("/exports")}>
             <Upload aria-hidden /> {t("nav.exports")}

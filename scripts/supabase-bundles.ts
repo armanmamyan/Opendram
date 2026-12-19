@@ -58,22 +58,23 @@ export function supabaseBundles(appDir: string): VitePlugin {
         write: false,
         external: ["npm:*", "node:*"],
         plugins: [desktopOnly],
+        // Supabase resets /tmp between invocations. No startup writes or env mutations.
+        define: {
+          __OPENDRAM_PACKS__: JSON.stringify(packs),
+          __OPENDRAM_EPHEMERAL__: JSON.stringify(
+            suffix === "?supabase-function",
+          ),
+        },
         banner: entry.endsWith("/workspace.ts")
           ? {
               js: `
           import { createRequire } from "node:module";
-          import { mkdirSync, writeFileSync } from "node:fs";
           import { fileURLToPath } from "node:url";
           import { dirname } from "node:path";
           const __filename = fileURLToPath(import.meta.url);
           const __dirname = dirname(__filename);
           const require = createRequire(import.meta.url);
           import process from "node:process";
-          const packDir = "/tmp/opendram-packs";
-          mkdirSync(packDir, { recursive: true });
-          for (const [name, content] of Object.entries(${JSON.stringify(packs)}))
-            writeFileSync(packDir + "/" + name, content);
-          process.env.CASP_PACKS_DIR = packDir;
         `,
             }
           : undefined,

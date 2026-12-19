@@ -31,6 +31,8 @@ export async function setSubjectWallet(
   const input = validate(subjectWalletSetSchema, raw);
   requireSubject(vault, input.subjectId);
   requireWallet(vault, input.walletId);
+  if (vault.state.wallets.get(input.walletId)?.meta.organization)
+    throw new EngineError("WALLET_IS_ORGANIZATION", { field: "walletId" });
   const existing = [...vault.state.subjectWallets.values()].find(
     (l) => l.subjectId === input.subjectId && l.walletId === input.walletId,
   );

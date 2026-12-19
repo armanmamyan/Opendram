@@ -70,7 +70,7 @@ export async function exportXlsx(
   };
   /**
    * §14 columns every CBA-facing sheet must carry, appended even when a pack
-   * snapshot predates them. Packs may add or reorder, never remove these.
+   * (a custom one, say) leaves them out. Packs may add or reorder, never remove these.
    */
   const CBA_REQUIRED: Record<
     "subject" | "tx" | "wallet",

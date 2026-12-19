@@ -3,7 +3,7 @@ import { I18nProvider } from "@apollo/kit";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { Toaster } from "@/components/ui/sonner";
 import { dictionaries, en } from "../i18n";
-import { AppStateProvider } from "../lib/store";
+import { AppStateProvider } from "../lib/AppStateProvider";
 import { RouterProvider } from "../lib/router";
 import { StartupSignIn } from "../components/Account";
 import { Gate } from "./Gate";

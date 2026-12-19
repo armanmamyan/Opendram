@@ -6,20 +6,21 @@ import {
   SelectOption,
 } from "../components/controls";
 import { useEffect, useState } from "react";
+import { packLabel } from "../i18n";
 import { useI18n, type Locale } from "@apollo/kit";
 import { PageHeader } from "../components/PageHeader";
-import type { Naming } from "@apollo/engine";
-import type { EngineFailure } from "@apollo/engine/protocol";
+import type { EngineFailure, OpPayload } from "@apollo/engine/protocol";
 import { Button } from "@/components/ui/button";
-import { FolderOpen, Users, CreditCard, Settings2 } from "lucide-react";
+import { CircleHelp, FolderOpen, Trash2, Users } from "lucide-react";
+import { DeleteVaultDialog } from "../components/DeleteVaultDialog";
+import type { RecentVault } from "../../../shared/host-ops";
 import { call, isElectron } from "../lib/casp";
 import { useApp, useOp } from "../lib/store";
 import { AccountSection } from "../components/Account";
 import { PrivacySection } from "../components/PrivacySection";
 import { RiskFormsSection } from "./SettingsRisk";
-import { useRouter } from "../lib/router";
+import { useNavigationGuard, useRouter } from "../lib/router";
 import {
-  ComingSoonDialog,
   ErrorBanner,
   Field,
   SectionTitle,
@@ -32,6 +33,7 @@ import {
   SumsubSection,
 } from "./SettingsKyc";
 import { useKycTour } from "../tour/useKycTour";
+import { CompanyDetailsSection } from "./SettingsCompany";
 
 const PACK_FIELDS = [
   "subject.taxId",
@@ -55,7 +57,7 @@ const TIMEZONES = [
 ];
 
 export function Settings() {
-  const { t, setLocale } = useI18n();
+  const { t, locale } = useI18n();
   const {
     vault,
     pack,
@@ -67,7 +69,6 @@ export function Settings() {
     openVault,
     workspace,
     recents,
-    showWorkspace,
   } = useApp();
   const { route, navigate } = useRouter();
   useEffect(() => {
@@ -76,26 +77,25 @@ export function Settings() {
   }, [route.query]);
   const startKycTour = useKycTour();
   const { data: packs } = useOp(() => call("pack.list"), []);
-  const [displayName, setDisplayName] = useState(vault?.displayName ?? "");
-  const [legalName, setLegalName] = useState(vault?.legalName ?? "");
-  const [timezone, setTimezone] = useState(vault?.timezone ?? "Asia/Yerevan");
-  const [names, setNames] = useState<Naming | null>(naming);
-  const [comingSoon, setComingSoon] = useState(false);
+  // Keep only intentional edits. A workspace refresh can then update other
+  // fields without resetting this form or saving translated defaults as custom labels.
+  const [edits, setEdits] = useState<OpPayload<"org.update">>({});
+  const [savingOrg, setSavingOrg] = useState(false);
+  const [orgFailure, setOrgFailure] = useState<EngineFailure | null>(null);
+  const dirty = Object.keys(edits).length > 0;
+  useNavigationGuard(dirty);
+  const names = naming && { ...naming, ...edits.naming };
+  const canManage = !workspace || workspace.profile.role === "owner";
   const [saved, setSaved] = useState(false);
   const [packFailure, setPackFailure] = useState<EngineFailure | null>(null);
   const [switching, setSwitching] = useState(false);
+  const [deleting, setDeleting] = useState<RecentVault | null>(null);
   const [customizeOpen, setCustomizeOpen] = useState(false);
   const [fieldEdits, setFieldEdits] = useState<Record<
     string,
     { visible: boolean; required: boolean }
   > | null>(null);
 
-  useEffect(() => {
-    setDisplayName(vault?.displayName ?? "");
-    setLegalName(vault?.legalName ?? "");
-    setTimezone(vault?.timezone ?? "Asia/Yerevan");
-  }, [vault]);
-  useEffect(() => setNames(naming), [naming]);
   useEffect(() => setFieldEdits(null), [pack?.id]);
   useEffect(() => {
     if (route.query.get("open") === "1") void pickAnother();
@@ -103,20 +103,24 @@ export function Settings() {
   }, [route.query]);
 
   async function saveOrg() {
-    await call("org.update", {
-      displayName,
-      legalName,
-      timezone,
-      naming: names ?? undefined,
-    });
-    await refreshVault();
-    setSaved(true);
-    setTimeout(() => setSaved(false), 1500);
+    if (!dirty || savingOrg) return;
+    setOrgFailure(null);
+    setSavingOrg(true);
+    try {
+      await call("org.update", edits);
+      await refreshVault();
+      setEdits({});
+      setSaved(true);
+      setTimeout(() => setSaved(false), 1500);
+    } catch (err) {
+      setOrgFailure(failureOf(err));
+    } finally {
+      setSavingOrg(false);
+    }
   }
   async function changeLocale(l: Locale) {
-    setLocale(l);
     await setSettings({ locale: l });
-    if (vault) {
+    if (vault && !workspace) {
       await call("org.update", { locale: l });
       await refreshVault();
     }
@@ -129,12 +133,8 @@ export function Settings() {
     });
     if (picked.path) {
       await openVault(picked.path);
-      navigate("/");
+      navigate("/", { replace: true });
     }
-  }
-  async function portal(which: "upgrade" | "adjustPlan" | "invite") {
-    const r = await call("hosted.portal", { which });
-    if (r.comingSoon) setComingSoon(true);
   }
   async function switchPack(id: string) {
     if (!id || id === pack?.id) return;
@@ -190,8 +190,61 @@ export function Settings() {
           ))}
         </div>
       </section>
+      <section className="max-w-xs">
+        <Field label={t("settings.org.locale")} htmlFor="st-locale">
+          <SelectField
+            id="st-locale"
+            value={locale}
+            onValueChange={(value) => void changeLocale(value as Locale)}
+            className="border-input bg-background h-8 w-full rounded-md border px-2 text-sm"
+          >
+            <SelectOption value="hy">Հայերեն</SelectOption>
+            <SelectOption value="ru">Русский</SelectOption>
+            <SelectOption value="en">English</SelectOption>
+          </SelectField>
+        </Field>
+      </section>
+      {isElectron && (
+        <section
+          id="team"
+          data-tour="team"
+          className="border-border bg-card rounded-lg border p-4"
+        >
+          <SectionTitle>{t("workspace.title")}</SectionTitle>
+          <p className="text-muted-foreground mb-3 text-sm">
+            {workspace
+              ? t("workspace.connected", {
+                  name: workspace.profile.name,
+                  role: t(`workspace.role.${workspace.profile.role}`),
+                })
+              : t("workspace.description")}
+          </p>
+          <Button onClick={() => navigate("/team")}>
+            <Users aria-hidden />{" "}
+            {t(
+              workspace
+                ? workspace.profile.role === "owner"
+                  ? "workspace.team"
+                  : "workspace.details"
+                : "workspace.start",
+            )}
+          </Button>
+        </section>
+      )}
+      <section
+        id="help"
+        className="border-border bg-card rounded-lg border p-4"
+      >
+        <SectionTitle>{t("nav.help")}</SectionTitle>
+        <p className="text-muted-foreground mb-3 text-sm">
+          {t("settings.help.description")}
+        </p>
+        <Button variant="outline" onClick={() => navigate("/help")}>
+          <CircleHelp aria-hidden /> {t("settings.help.open")}
+        </Button>
+      </section>
       <KeyboardShortcutsSection />
-      {vault ? (
+      {vault && canManage ? (
         <>
           <SumsubSection
             onShowTour={() =>
@@ -202,252 +255,269 @@ export function Settings() {
         </>
       ) : null}
       {workspace ? null : <DeskRoleSection />}
-      <RiskFormsSection />
-
-      <section>
-        <SectionTitle>{t("settings.org")}</SectionTitle>
-        <div className="border-border bg-card grid grid-cols-2 gap-3 rounded-md border p-4">
-          <Field label={t("settings.org.displayName")} htmlFor="st-name">
-            <Input
-              id="st-name"
-              value={displayName}
-              onChange={(e) => setDisplayName(e.target.value)}
-              className="h-8"
-            />
-          </Field>
-          <Field label={t("settings.org.legalName")} htmlFor="st-legal">
-            <Input
-              id="st-legal"
-              value={legalName}
-              onChange={(e) => setLegalName(e.target.value)}
-              className="h-8"
-            />
-          </Field>
-          <Field label={t("settings.org.locale")} htmlFor="st-locale">
-            <SelectField
-              id="st-locale"
-              value={vault?.locale ?? settings?.locale ?? "hy"}
-              onValueChange={(value) => void changeLocale(value as Locale)}
-              className="border-input bg-background h-8 w-full rounded-md border px-2 text-sm"
-            >
-              <SelectOption value="hy">Հայերեն</SelectOption>
-              <SelectOption value="ru">Русский</SelectOption>
-              <SelectOption value="en">English</SelectOption>
-            </SelectField>
-          </Field>
-          <Field label={t("settings.org.timezone")} htmlFor="st-tz">
-            <SelectField
-              id="st-tz"
-              value={timezone}
-              onValueChange={(value) => setTimezone(value)}
-              className="border-input bg-background h-8 w-full rounded-md border px-2 text-sm"
-            >
-              {TIMEZONES.map((z) => (
-                <SelectOption key={z} value={z}>
-                  {z}
-                </SelectOption>
-              ))}
-            </SelectField>
-          </Field>
-        </div>
-      </section>
-
-      <section>
-        <SectionTitle>{t("settings.naming")}</SectionTitle>
-        <p className="text-muted-foreground mb-2 text-xs">
-          {t("settings.naming.hint")}
-        </p>
-        <div className="border-border bg-card grid grid-cols-2 gap-3 rounded-md border p-4 md:grid-cols-4">
-          {names
-            ? (Object.keys(names) as (keyof Naming)[]).map((k) => (
-                <Field
-                  key={k}
-                  label={t(`settings.naming.${k}`)}
-                  htmlFor={`nm-${k}`}
-                >
-                  <Input
-                    id={`nm-${k}`}
-                    value={names[k]}
-                    onChange={(e) =>
-                      setNames({ ...names, [k]: e.target.value })
-                    }
-                    className="h-8"
-                  />
-                </Field>
-              ))
-            : null}
-        </div>
-        <div className="mt-3 flex items-center justify-end gap-3">
-          {saved ? (
-            <span className="text-success text-xs">{t("common.done")}</span>
-          ) : null}
-          <Button onClick={() => void saveOrg()}>{t("common.save")}</Button>
-        </div>
-      </section>
-
-      {vault && pack ? (
-        <section>
-          <SectionTitle>{t("settings.jurisdiction")}</SectionTitle>
-          <p className="text-muted-foreground mb-2 text-xs">
-            {t("settings.jurisdiction.hint")}
-          </p>
-          <div className="border-border bg-card space-y-3 rounded-md border p-4 text-sm">
-            <ErrorBanner failure={packFailure} />
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="font-medium">
-                {pack.id} · v{pack.version} · {pack.jurisdiction}
-              </span>
-              <span className="flex-1" />
-              <SelectField
-                value={pack.id}
-                disabled={switching}
-                onValueChange={(value) => void switchPack(value)}
-                className="border-input bg-background h-8 rounded-md border px-2 text-sm"
-                aria-label={t("settings.jurisdiction.switch")}
-              >
-                {(packs ?? [{ id: pack.id } as { id: string }]).map((p) => (
-                  <SelectOption key={p.id} value={p.id}>
-                    {p.id}
-                  </SelectOption>
-                ))}
-              </SelectField>
-              {pack.id === "CUSTOM" ? (
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={() => setCustomizeOpen(true)}
-                >
-                  {t("settings.jurisdiction.customize")}
-                </Button>
-              ) : isElectron ? (
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={() =>
-                    void call("host.reveal", {
-                      path: `${vault.path}/config/pack.yaml`,
-                    })
+      {(!workspace || workspace.profile.role !== "operator") && (
+        <RiskFormsSection />
+      )}
+      {canManage && (
+        <>
+          <section>
+            <SectionTitle>{t("settings.org")}</SectionTitle>
+            <div className="border-border bg-card grid grid-cols-2 gap-3 rounded-md border p-4">
+              <Field label={t("settings.org.displayName")} htmlFor="st-name">
+                <Input
+                  id="st-name"
+                  disabled={savingOrg}
+                  value={edits.displayName ?? vault?.displayName ?? ""}
+                  onChange={(e) =>
+                    setEdits({ ...edits, displayName: e.target.value })
                   }
+                  className="h-8"
+                />
+              </Field>
+              <Field label={t("settings.org.legalName")} htmlFor="st-legal">
+                <Input
+                  id="st-legal"
+                  disabled={savingOrg}
+                  value={edits.legalName ?? vault?.legalName ?? ""}
+                  onChange={(e) =>
+                    setEdits({ ...edits, legalName: e.target.value })
+                  }
+                  className="h-8"
+                />
+              </Field>
+              <Field label={t("settings.org.timezone")} htmlFor="st-tz">
+                <SelectField
+                  id="st-tz"
+                  disabled={savingOrg}
+                  value={edits.timezone ?? vault?.timezone ?? "Asia/Yerevan"}
+                  onValueChange={(value) =>
+                    setEdits({ ...edits, timezone: value })
+                  }
+                  className="border-input bg-background h-8 w-full rounded-md border px-2 text-sm"
                 >
-                  {t("settings.jurisdiction.revealPack")}
-                </Button>
-              ) : null}
+                  {TIMEZONES.map((z) => (
+                    <SelectOption key={z} value={z}>
+                      {z}
+                    </SelectOption>
+                  ))}
+                </SelectField>
+              </Field>
             </div>
-            {pack.id === "CUSTOM" ? (
-              <p className="text-muted-foreground text-xs">
-                {t("settings.jurisdiction.customizeHint")}
+          </section>
+
+          <section>
+            <SectionTitle>{t("settings.naming")}</SectionTitle>
+            <p className="text-muted-foreground mb-2 text-xs">
+              {t("settings.naming.hint")}
+            </p>
+            <div className="border-border bg-card grid grid-cols-2 gap-3 rounded-md border p-4 md:grid-cols-4">
+              {names
+                ? (Object.keys(names) as (keyof typeof names)[]).map((k) => (
+                    <Field
+                      key={k}
+                      label={t(`settings.naming.${k}`)}
+                      htmlFor={`nm-${k}`}
+                    >
+                      <Input
+                        id={`nm-${k}`}
+                        disabled={savingOrg}
+                        value={names[k]}
+                        onChange={(e) =>
+                          setEdits({
+                            ...edits,
+                            naming: { ...edits.naming, [k]: e.target.value },
+                          })
+                        }
+                        className="h-8"
+                      />
+                    </Field>
+                  ))
+                : null}
+            </div>
+            <div className="mt-3 flex items-center justify-end gap-3">
+              <ErrorBanner failure={orgFailure} />
+              {saved && !dirty ? (
+                <span className="text-success text-xs">{t("common.done")}</span>
+              ) : null}
+              <Button
+                disabled={!dirty || savingOrg}
+                onClick={() => void saveOrg()}
+              >
+                {t("common.save")}
+              </Button>
+            </div>
+          </section>
+
+          {vault ? <CompanyDetailsSection /> : null}
+
+          {vault && pack ? (
+            <section>
+              <SectionTitle>{t("settings.jurisdiction")}</SectionTitle>
+              <p className="text-muted-foreground mb-2 text-xs">
+                {t("settings.jurisdiction.hint")}
               </p>
-            ) : (
-              <div>
-                <p className="mb-1 text-xs font-medium">
-                  {t("settings.jurisdiction.fields")}
-                </p>
-                <ul className="divide-border divide-y">
-                  {PACK_FIELDS.map((key) => {
-                    const current = fieldEdits?.[key] ?? {
-                      visible: pack.fields[key]?.visible ?? true,
-                      required: pack.fields[key]?.required ?? false,
-                    };
-                    return (
-                      <li
-                        key={key}
-                        className="flex items-center gap-4 py-1.5 text-sm"
-                      >
-                        <span className="flex-1 text-sm">
-                          {t(
-                            {
-                              "subject.taxId": "subjects.form.taxId",
-                              "subject.patronymic": "subjects.form.patronymic",
-                              "subject.residency": "subjects.form.residency",
-                              "tx.settlement": "tx.form.settlement",
-                              "tx.venue": "tx.form.venue",
-                              "tx.serviceType": "tx.form.serviceType",
-                              "tx.notionalQuote": "tx.form.notional",
-                            }[key] ?? key,
-                          )}
-                        </span>
-                        <label className="flex items-center gap-1 text-xs">
-                          <Checkbox
-                            checked={current.visible}
-                            onCheckedChange={(v) =>
-                              setFieldEdits({
-                                ...(fieldEdits ??
-                                  Object.fromEntries(
-                                    PACK_FIELDS.map((k) => [
-                                      k,
-                                      {
-                                        visible:
-                                          pack.fields[k]?.visible ?? true,
-                                        required:
-                                          pack.fields[k]?.required ?? false,
-                                      },
-                                    ]),
-                                  )),
-                                [key]: {
-                                  ...current,
-                                  visible: v === true,
-                                },
-                              })
-                            }
-                          />{" "}
-                          {t("settings.jurisdiction.show")}
-                        </label>
-                        <label className="flex items-center gap-1 text-xs">
-                          <Checkbox
-                            checked={current.required}
-                            onCheckedChange={(v) =>
-                              setFieldEdits({
-                                ...(fieldEdits ??
-                                  Object.fromEntries(
-                                    PACK_FIELDS.map((k) => [
-                                      k,
-                                      {
-                                        visible:
-                                          pack.fields[k]?.visible ?? true,
-                                        required:
-                                          pack.fields[k]?.required ?? false,
-                                      },
-                                    ]),
-                                  )),
-                                [key]: {
-                                  ...current,
-                                  required: v === true,
-                                },
-                              })
-                            }
-                          />{" "}
-                          {t("settings.jurisdiction.required")}
-                        </label>
-                      </li>
-                    );
-                  })}
-                </ul>
-                {fieldEdits ? (
-                  <div className="mt-2 flex justify-end gap-2">
+              <div className="border-border bg-card space-y-3 rounded-md border p-4 text-sm">
+                <ErrorBanner failure={packFailure} />
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-medium">
+                    {packLabel(pack.id, locale)} · v{pack.version}
+                  </span>
+                  <span className="flex-1" />
+                  <SelectField
+                    value={pack.id}
+                    disabled={switching}
+                    onValueChange={(value) => void switchPack(value)}
+                    className="border-input bg-background h-8 rounded-md border px-2 text-sm"
+                    aria-label={t("settings.jurisdiction.switch")}
+                  >
+                    {(packs ?? [{ id: pack.id } as { id: string }]).map((p) => (
+                      <SelectOption key={p.id} value={p.id}>
+                        {packLabel(p.id, locale)}
+                      </SelectOption>
+                    ))}
+                  </SelectField>
+                  {pack.id === "CUSTOM" ? (
                     <Button
                       size="sm"
-                      variant="ghost"
-                      onClick={() => setFieldEdits(null)}
+                      variant="outline"
+                      onClick={() => setCustomizeOpen(true)}
                     >
-                      {t("common.cancel")}
+                      {t("settings.jurisdiction.customize")}
                     </Button>
-                    <Button size="sm" onClick={() => void saveFields()}>
-                      {t("common.save")}
+                  ) : isElectron && !workspace ? (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() =>
+                        void call("host.reveal", {
+                          path: `${vault.path}/config/pack.yaml`,
+                        })
+                      }
+                    >
+                      {t("settings.jurisdiction.revealPack")}
                     </Button>
+                  ) : null}
+                </div>
+                {pack.id === "CUSTOM" ? (
+                  <p className="text-muted-foreground text-xs">
+                    {t("settings.jurisdiction.customizeHint")}
+                  </p>
+                ) : (
+                  <div>
+                    <p className="mb-1 text-xs font-medium">
+                      {t("settings.jurisdiction.fields")}
+                    </p>
+                    <ul className="divide-border divide-y">
+                      {PACK_FIELDS.map((key) => {
+                        const current = fieldEdits?.[key] ?? {
+                          visible: pack.fields[key]?.visible ?? true,
+                          required: pack.fields[key]?.required ?? false,
+                        };
+                        return (
+                          <li
+                            key={key}
+                            className="flex items-center gap-4 py-1.5 text-sm"
+                          >
+                            <span className="flex-1 text-sm">
+                              {t(
+                                {
+                                  "subject.taxId": "subjects.form.taxId",
+                                  "subject.patronymic":
+                                    "subjects.form.patronymic",
+                                  "subject.residency":
+                                    "subjects.form.residency",
+                                  "tx.settlement": "tx.form.settlement",
+                                  "tx.venue": "tx.form.venue",
+                                  "tx.serviceType": "tx.form.serviceType",
+                                  "tx.notionalQuote": "tx.form.notional",
+                                }[key] ?? key,
+                              )}
+                            </span>
+                            <label className="flex items-center gap-1 text-xs">
+                              <Checkbox
+                                checked={current.visible}
+                                onCheckedChange={(v) =>
+                                  setFieldEdits({
+                                    ...(fieldEdits ??
+                                      Object.fromEntries(
+                                        PACK_FIELDS.map((k) => [
+                                          k,
+                                          {
+                                            visible:
+                                              pack.fields[k]?.visible ?? true,
+                                            required:
+                                              pack.fields[k]?.required ?? false,
+                                          },
+                                        ]),
+                                      )),
+                                    [key]: {
+                                      ...current,
+                                      visible: v === true,
+                                    },
+                                  })
+                                }
+                              />{" "}
+                              {t("settings.jurisdiction.show")}
+                            </label>
+                            <label className="flex items-center gap-1 text-xs">
+                              <Checkbox
+                                checked={current.required}
+                                onCheckedChange={(v) =>
+                                  setFieldEdits({
+                                    ...(fieldEdits ??
+                                      Object.fromEntries(
+                                        PACK_FIELDS.map((k) => [
+                                          k,
+                                          {
+                                            visible:
+                                              pack.fields[k]?.visible ?? true,
+                                            required:
+                                              pack.fields[k]?.required ?? false,
+                                          },
+                                        ]),
+                                      )),
+                                    [key]: {
+                                      ...current,
+                                      required: v === true,
+                                    },
+                                  })
+                                }
+                              />{" "}
+                              {t("settings.jurisdiction.required")}
+                            </label>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                    {fieldEdits ? (
+                      <div className="mt-2 flex justify-end gap-2">
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => setFieldEdits(null)}
+                        >
+                          {t("common.cancel")}
+                        </Button>
+                        <Button size="sm" onClick={() => void saveFields()}>
+                          {t("common.save")}
+                        </Button>
+                      </div>
+                    ) : null}
                   </div>
-                ) : null}
+                )}
+                <p className="text-muted-foreground text-xs">
+                  {t("settings.jurisdiction.exports")}:{" "}
+                  {(pack.exports?.xlsx?.subjects ?? []).join(", ") || "—"}
+                </p>
               </div>
-            )}
-            <p className="text-muted-foreground text-xs">
-              {t("settings.jurisdiction.exports")}:{" "}
-              {(pack.exports?.xlsx?.subjects ?? []).join(", ") || "—"}
-            </p>
-          </div>
-        </section>
-      ) : null}
-
+            </section>
+          ) : null}
+        </>
+      )}
       <section>
-        <SectionTitle>{t("settings.vault")}</SectionTitle>
+        <SectionTitle>
+          {t(workspace ? "workspace.title" : "settings.vault")}
+        </SectionTitle>
         <div className="border-border bg-card flex flex-wrap items-center gap-3 rounded-md border p-4 text-sm">
           <span className="mono selectable flex-1 truncate text-xs">
             {workspace ? workspace.profile.name : vault?.path}
@@ -475,79 +545,52 @@ export function Settings() {
           <Button
             size="sm"
             variant="ghost"
-            onClick={() => void closeVault().then(() => navigate("/"))}
+            onClick={() =>
+              void closeVault().then(() => navigate("/", { replace: true }))
+            }
           >
-            {t("settings.vault.close")}
+            {t(workspace ? "workspace.close" : "settings.vault.close")}
           </Button>
+          {isElectron && vault && !workspace ? (
+            <Button
+              size="sm"
+              variant="ghost"
+              className="text-destructive hover:text-destructive"
+              onClick={() =>
+                setDeleting(
+                  recents.find((item) => item.path === vault.path) ?? {
+                    path: vault.path,
+                    displayName: vault.displayName,
+                    lastOpenedAt: "",
+                  },
+                )
+              }
+            >
+              <Trash2 aria-hidden /> {t("vault.delete.action")}
+            </Button>
+          ) : null}
+          <DeleteVaultDialog
+            target={deleting}
+            onOpenChange={(open) => {
+              if (!open) setDeleting(null);
+            }}
+          />
         </div>
       </section>
 
-      {isElectron && (
-        <section>
-          <SectionTitle>{t("workspace.title")}</SectionTitle>
-          <p className="text-muted-foreground mb-3 text-sm">
-            {t("workspace.description")}
-          </p>
-          <Button variant="outline" onClick={showWorkspace}>
-            <Users aria-hidden /> {t("workspace.manage")}
-          </Button>
-        </section>
-      )}
-
+      {!workspace && <AccountSection />}
       {!workspace && (
-        <section id="plan" data-tour="plan-section">
-          <SectionTitle>{t("settings.plan")}</SectionTitle>
-          <div className="border-border bg-card rounded-md border p-4">
-            <p className="flex items-center gap-2 text-sm font-medium">
-              <CreditCard className="size-4" aria-hidden />{" "}
-              {t("settings.plan.current")}
+        <section>
+          <SectionTitle>{t("settings.encryption")}</SectionTitle>
+          <div className="border-border bg-card rounded-md border p-4 text-sm">
+            <p className="text-muted-foreground">
+              {t("settings.encryption.body")}
             </p>
-            <p className="text-muted-foreground mt-1 text-sm">
-              {t("settings.plan.body")}
-            </p>
-            <div className="mt-3 flex flex-wrap gap-2" data-tour="plan-buttons">
-              <Button size="sm" onClick={() => void portal("upgrade")}>
-                {t("settings.plan.upgrade")}
-              </Button>
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => void portal("adjustPlan")}
-              >
-                <Settings2 aria-hidden /> {t("settings.plan.adjust")}
-              </Button>
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => void portal("invite")}
-              >
-                <Users aria-hidden /> {t("settings.plan.invite")}
-              </Button>
-            </div>
           </div>
         </section>
       )}
-
-      <section>
-        <SectionTitle>{t("settings.connected")}</SectionTitle>
-        <div className="border-border bg-card rounded-md border p-4 text-sm">
-          <p className="text-muted-foreground">
-            {t("settings.connected.body")}
-          </p>
-        </div>
-      </section>
-
-      <section>
-        <SectionTitle>{t("settings.encryption")}</SectionTitle>
-        <div className="border-border bg-card rounded-md border p-4 text-sm">
-          <p className="text-muted-foreground">
-            {t("settings.encryption.body")}
-          </p>
-        </div>
-      </section>
       <PrivacySection />
 
-      <ComingSoonDialog open={comingSoon} onOpenChange={setComingSoon} />
       {pack?.id === "CUSTOM" ? (
         <CustomPackDialog
           open={customizeOpen}

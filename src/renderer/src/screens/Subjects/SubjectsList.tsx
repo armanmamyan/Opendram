@@ -156,9 +156,10 @@ export function SubjectsList() {
         <Input
           value={q}
           onChange={(e) => setQ(e.target.value)}
-          aria-label={t("common.search")}
-          placeholder={t("common.search")}
-          className="h-8 w-64"
+          aria-label={t("subjects.search")}
+          placeholder={t("subjects.search")}
+          title={t("subjects.search")}
+          className="h-8 w-96 max-w-full"
         />
         <SelectField
           value={status}

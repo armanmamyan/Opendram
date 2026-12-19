@@ -80,3 +80,23 @@ test("close inspector keeps list filters and drops chrome", () => {
   );
   assert.equal(listHref("/subjects", q("view=full")), "/subjects");
 });
+
+test("orders keep filters while opening and closing the settlement confirmation", () => {
+  const current = cur(
+    "/orders",
+    "queue=ready&q=BTC&operator=member&network=bitcoin",
+  );
+  const detail = carryWorkspaceQuery("/orders/o1?open=settle", current);
+  assert.equal(
+    detail,
+    "/orders/o1?open=settle&queue=ready&q=BTC&operator=member&network=bitcoin",
+  );
+  assert.equal(
+    listHref("/orders", q(detail.split("?")[1])),
+    "/orders?queue=ready&q=BTC&operator=member&network=bitcoin",
+  );
+  assert.equal(
+    carryWorkspaceQuery("/transactions/t1?tab=kyt", current),
+    "/transactions/t1?tab=kyt",
+  );
+});

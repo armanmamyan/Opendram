@@ -6,16 +6,42 @@ import {
   SelectOption,
 } from "../components/controls";
 import { useEffect, useState } from "react";
+import { packLabel } from "../i18n";
 import { useI18n, type Locale } from "@apollo/kit";
-import { DEFAULT_TIMEZONE } from "@apollo/engine/schema";
+import {
+  DEFAULT_TIMEZONE,
+  DESK_ROLES,
+  type DeskRole,
+} from "@apollo/engine/schema";
 import type { EngineFailure } from "@apollo/engine/protocol";
 import { Button } from "@/components/ui/button";
-import { FolderOpen, FolderPlus, Languages, Users } from "lucide-react";
+import {
+  FolderOpen,
+  FolderPlus,
+  Languages,
+  Users,
+  Link2,
+  Cloud,
+  Laptop,
+  ChevronRight,
+  HardDrive,
+  Trash2,
+} from "lucide-react";
+import type {
+  SavedWorkspaceInfo,
+  WorkspaceSetupDraft,
+} from "../../../shared/workspace";
+import { connectionKey } from "../../../shared/workspace";
 import { call, isElectron } from "../lib/casp";
 import { useApp } from "../lib/store";
+import { useVaultSwitch } from "../lib/useVaultSwitch";
+import { SetupResumeCard } from "./Workspace/SetupResumeCard";
+import { DeleteVaultDialog } from "../components/DeleteVaultDialog";
+import type { RecentVault } from "../../../shared/host-ops";
 import { ErrorBanner, Field, failureOf } from "../components/bits";
+import { UpdateNotice } from "../components/UpdateNotice";
 
-type Step = "language" | "vault" | "org";
+type Step = "language" | "vault" | "account" | "org";
 
 const TIMEZONES = [
   "Asia/Yerevan",
@@ -29,15 +55,15 @@ const TIMEZONES = [
 ];
 
 /**
- * Language → Create or open vault → Org name, timezone,
- * sample desk → (tour starts on the dashboard).
+ * Language → Create or open vault → Local account (name, role) → Org name,
+ * timezone, sample desk → (tour starts on the dashboard).
  */
 export function FirstRun({
   onDone,
 }: {
   onDone: (opts: { startTour: boolean }) => void;
 }) {
-  const { t, locale, setLocale } = useI18n();
+  const { t, locale } = useI18n();
   const {
     host,
     recents,
@@ -46,17 +72,28 @@ export function FirstRun({
     openVault,
     refreshVault,
     showWorkspace,
+    workspaceDialog,
   } = useApp();
+  const { openWorkspace } = useVaultSwitch();
+  const [draft, setDraft] = useState<WorkspaceSetupDraft | null>(null);
+  const [deleting, setDeleting] = useState<RecentVault | null>(null);
+  const [workspaces, setWorkspaces] = useState<SavedWorkspaceInfo[]>([]);
   const [step, setStep] = useState<Step>(
     settings?.locale ? "vault" : "language",
   );
   const [failure, setFailure] = useState<EngineFailure | null>(null);
   const [busy, setBusy] = useState(false);
 
+  // Local account: the Operator on this vault's transactions.
+  const [firstName, setFirstName] = useState("");
+  const [lastName, setLastName] = useState("");
+  const [role, setRole] = useState<DeskRole>("owner");
+  const accountReady = Boolean(firstName.trim() && lastName.trim());
+
   // Org form
-  const [displayName, setDisplayName] = useState("My CASP");
+  const [displayName, setDisplayName] = useState("");
   const [legalName, setLegalName] = useState("");
-  const [folderName, setFolderName] = useState("MyDesk");
+  const [folderName, setFolderName] = useState("OpenDram");
   const [parentDir, setParentDir] = useState<string | null>(null);
   const [timezone, setTimezone] = useState<string>(DEFAULT_TIMEZONE);
   const [installSeed, setInstallSeed] = useState(true);
@@ -80,6 +117,36 @@ export function FirstRun({
     };
   }, []);
 
+  // Saved team workspaces and an unfinished setup, refreshed whenever the
+  // workspace window closes (it may have finished or discarded the setup).
+  useEffect(() => {
+    if (!isElectron || workspaceDialog) return;
+    let cancelled = false;
+    void call("workspace.draft.get")
+      .then((saved) => {
+        if (!cancelled) setDraft(saved);
+      })
+      .catch(() => undefined);
+    void call("workspace.list")
+      .then((list) => {
+        if (!cancelled) setWorkspaces(list);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [workspaceDialog]);
+
+  async function openSavedWorkspace(target: SavedWorkspaceInfo) {
+    setFailure(null);
+    setBusy(true);
+    try {
+      if (await openWorkspace(target)) onDone({ startTour: false });
+    } finally {
+      setBusy(false);
+    }
+  }
+
   function pickPack(id: string) {
     setPackId(id);
     if (id === "AM-2026") {
@@ -90,7 +157,6 @@ export function FirstRun({
   }
 
   async function pickLanguage(l: Locale) {
-    setLocale(l);
     await setSettings({ locale: l });
     setStep("vault");
   }
@@ -134,13 +200,18 @@ export function FirstRun({
     try {
       await call("vault.create", {
         parentDir,
-        name: folderName.trim() || "MyDesk",
-        displayName: displayName.trim() || "My CASP",
+        name: folderName.trim() || "OpenDram",
+        displayName: displayName.trim(),
         legalName: legalName.trim(),
         locale,
         timezone,
         packId,
         installSeed,
+        localUser: {
+          firstName: firstName.trim(),
+          lastName: lastName.trim(),
+          role,
+        },
       });
       await refreshVault();
       onDone({ startTour: true });
@@ -153,14 +224,27 @@ export function FirstRun({
 
   return (
     <div className="titlebar-drag flex h-full items-center justify-center p-8">
-      <div className="titlebar-no-drag border-border bg-card w-full max-w-lg rounded-xl border p-8 shadow-sm">
-        <div className="mb-6 flex items-center gap-3">
-          <div>
-            <BrandLogo className="mb-2 w-44" />
-            <p className="text-muted-foreground text-xs">
-              {stepIndex(step)} / 3
-            </p>
-          </div>
+      <DeleteVaultDialog
+        target={deleting}
+        onOpenChange={(open) => {
+          if (!open) setDeleting(null);
+        }}
+      />
+      <div
+        className={`titlebar-no-drag border-border bg-card max-h-full overflow-y-auto w-full ${step === "vault" && isElectron ? "max-w-4xl" : "max-w-lg"} rounded-xl border p-7 shadow-sm`}
+      >
+        <div className="mb-6 flex items-center justify-between gap-3">
+          <BrandLogo className="mb-2 w-44" />
+          <p className="text-muted-foreground text-xs">
+            {step === "vault" ? (
+              <button
+                onClick={() => setStep("language")}
+                className="hover:underline"
+              >
+                {t("settings.org.locale")} · {locale.toUpperCase()}
+              </button>
+            ) : null}
+          </p>
         </div>
 
         {step === "language" ? (
@@ -195,64 +279,228 @@ export function FirstRun({
         {step === "vault" ? (
           <div className="space-y-4">
             <h1 className="text-xl font-semibold tracking-tight">
-              {t("firstRun.vault.title")}
+              {t(isElectron ? "firstRun.choose" : "firstRun.vault.title")}
             </h1>
-            <p className="text-muted-foreground text-sm">
-              {t("firstRun.vault.body")}
-            </p>
             <ErrorBanner failure={failure} />
-            <div className="grid gap-2">
-              <Button
-                className="h-12 justify-start"
-                onClick={() => setStep("org")}
-              >
-                <FolderPlus aria-hidden /> {t("firstRun.vault.create")}
-              </Button>
-              <Button
-                variant="outline"
-                className="h-12 justify-start"
+            {failure?.code === "VAULT_NEWER_THAN_ENGINE" ? (
+              <UpdateNotice required />
+            ) : null}
+            {draft && (
+              <SetupResumeCard
+                draft={draft}
                 disabled={busy}
-                onClick={() => void openExisting()}
-              >
-                <FolderOpen aria-hidden /> {t("firstRun.vault.open")}
-              </Button>
-              {isElectron && (
+                onContinue={() => showWorkspace("resume")}
+                onDiscard={() =>
+                  void call("workspace.draft.save", null)
+                    .then(() => setDraft(null))
+                    .catch(() => undefined)
+                }
+              />
+            )}
+            <div className={isElectron ? "grid gap-4 md:grid-cols-2" : ""}>
+              <section className="border-border flex min-w-0 flex-col gap-3 rounded-xl border p-5">
+                {isElectron && (
+                  <h2 className="flex items-center gap-2 font-semibold">
+                    <Laptop aria-hidden className="size-5" />
+                    {t("firstRun.vault.title")}
+                  </h2>
+                )}
+                <p className="text-muted-foreground flex-1 text-sm leading-relaxed">
+                  {t("firstRun.vault.body")}
+                </p>
+                <Button
+                  className="h-auto min-h-10 justify-start whitespace-normal text-left"
+                  disabled={busy}
+                  onClick={() => setStep("account")}
+                >
+                  <FolderPlus aria-hidden /> {t("firstRun.vault.create")}
+                </Button>
                 <Button
                   variant="outline"
-                  className="h-12 justify-start"
-                  onClick={showWorkspace}
+                  className="h-auto min-h-10 justify-start whitespace-normal text-left"
+                  disabled={busy}
+                  onClick={() => void openExisting()}
                 >
-                  <Users aria-hidden /> {t("workspace.title")}
+                  <FolderOpen aria-hidden /> {t("firstRun.vault.open")}
                 </Button>
+              </section>
+              {isElectron && (
+                <section className="border-border bg-muted/40 flex min-w-0 flex-col gap-3 rounded-xl border p-5">
+                  <h2 className="flex items-center gap-2 font-semibold">
+                    <Users aria-hidden className="size-5" />
+                    {t("workspace.title")}
+                  </h2>
+                  <p className="text-muted-foreground flex-1 text-sm leading-relaxed">
+                    {t("firstRun.teamHint")}
+                  </p>
+                  <Button
+                    className="h-auto min-h-10 justify-start whitespace-normal text-left"
+                    disabled={busy}
+                    onClick={() => showWorkspace("create")}
+                  >
+                    <Cloud aria-hidden /> {t("workspace.create")}
+                  </Button>
+                  <Button
+                    variant="outline"
+                    className="h-auto min-h-10 justify-start whitespace-normal text-left"
+                    disabled={busy}
+                    onClick={() => showWorkspace("join")}
+                  >
+                    <Link2 aria-hidden /> {t("workspace.join")}
+                  </Button>
+                </section>
               )}
             </div>
-            {recents.length > 0 ? (
+            {isElectron && (
+              <div className="flex justify-end">
+                <Button
+                  variant="link"
+                  className="h-auto whitespace-normal text-right"
+                  disabled={busy}
+                  onClick={() => showWorkspace("signIn")}
+                >
+                  {t("firstRun.returning")} <ChevronRight aria-hidden />
+                </Button>
+              </div>
+            )}
+            {recents.length > 0 || workspaces.length > 0 ? (
               <div>
                 <p className="text-muted-foreground mb-1 text-xs font-medium uppercase tracking-wide">
                   {t("firstRun.vault.recent")}
                 </p>
                 <ul className="border-border divide-y rounded-md border">
-                  {recents.map((r) => (
-                    <li key={r.path}>
+                  {workspaces.map((target) => (
+                    <li key={`workspace:${connectionKey(target)}`}>
                       <button
                         type="button"
-                        className="hover:bg-accent/40 flex w-full flex-col items-start px-3 py-2 text-left"
-                        onClick={() => void openExisting(r.path)}
+                        disabled={busy}
+                        className="hover:bg-accent/40 flex w-full items-center gap-3 px-3 py-2 text-left disabled:opacity-60"
+                        onClick={() => void openSavedWorkspace(target)}
                       >
-                        <span className="text-sm font-medium">
-                          {r.displayName}
-                          {r.archived ? ` · ${t("workspace.archived")}` : ""}
-                        </span>
-                        <span className="mono text-muted-foreground truncate text-xs">
-                          {r.path}
+                        <Cloud
+                          aria-hidden
+                          className="text-muted-foreground size-4 shrink-0"
+                        />
+                        <span className="min-w-0">
+                          <span className="block truncate text-sm font-medium">
+                            {target.name}
+                          </span>
+                          <span className="text-muted-foreground block truncate text-xs">
+                            {t("firstRun.recentWorkspace")}
+                            {target.email ? ` · ${target.email}` : ""}
+                          </span>
                         </span>
                       </button>
+                    </li>
+                  ))}
+                  {recents.map((r) => (
+                    <li key={r.path} className="group flex items-center">
+                      <button
+                        type="button"
+                        disabled={busy}
+                        className="hover:bg-accent/40 flex min-w-0 flex-1 items-center gap-3 px-3 py-2 text-left disabled:opacity-60"
+                        onClick={() => void openExisting(r.path)}
+                      >
+                        <HardDrive
+                          aria-hidden
+                          className="text-muted-foreground size-4 shrink-0"
+                        />
+                        <span className="min-w-0">
+                          <span className="block truncate text-sm font-medium">
+                            {r.displayName}
+                            {r.archived ? ` · ${t("workspace.archived")}` : ""}
+                          </span>
+                          <span className="mono text-muted-foreground block truncate text-xs">
+                            {r.path}
+                          </span>
+                        </span>
+                      </button>
+                      {isElectron && (
+                        <Button
+                          type="button"
+                          size="icon"
+                          variant="ghost"
+                          disabled={busy}
+                          className="text-muted-foreground hover:text-destructive mr-1 size-8 shrink-0 opacity-60 group-hover:opacity-100 focus-visible:opacity-100"
+                          aria-label={`${t("vault.delete.action")} ${r.displayName}`}
+                          title={t("vault.delete.action")}
+                          onClick={() => setDeleting(r)}
+                        >
+                          <Trash2 aria-hidden />
+                        </Button>
+                      )}
                     </li>
                   ))}
                 </ul>
               </div>
             ) : null}
           </div>
+        ) : null}
+
+        {step === "account" ? (
+          <form
+            className="space-y-4"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (accountReady) setStep("org");
+            }}
+          >
+            <h1 className="text-xl font-semibold tracking-tight">
+              {t("firstRun.account.title")}
+            </h1>
+            <p className="text-muted-foreground text-sm">
+              {t("firstRun.account.hint")}
+            </p>
+            <div className="grid grid-cols-2 gap-3">
+              <Field label={t("firstRun.account.firstName")} htmlFor="fr-first">
+                <Input
+                  id="fr-first"
+                  value={firstName}
+                  onChange={(e) => setFirstName(e.target.value)}
+                  autoComplete="given-name"
+                  maxLength={80}
+                  required
+                  autoFocus
+                />
+              </Field>
+              <Field label={t("firstRun.account.lastName")} htmlFor="fr-last">
+                <Input
+                  id="fr-last"
+                  value={lastName}
+                  onChange={(e) => setLastName(e.target.value)}
+                  autoComplete="family-name"
+                  maxLength={80}
+                  required
+                />
+              </Field>
+            </div>
+            <Field label={t("firstRun.account.role")} htmlFor="fr-role">
+              <SelectField
+                id="fr-role"
+                value={role}
+                onValueChange={(value) => setRole(value as DeskRole)}
+                className="border-input bg-background h-9 w-full rounded-md border px-2 text-sm"
+              >
+                {DESK_ROLES.map((r) => (
+                  <SelectOption key={r} value={r}>
+                    {t(`workspace.role.${r}`)}
+                  </SelectOption>
+                ))}
+              </SelectField>
+            </Field>
+            <div className="flex justify-between">
+              <Button
+                type="button"
+                variant="ghost"
+                onClick={() => setStep("vault")}
+              >
+                {t("common.back")}
+              </Button>
+              <Button type="submit" disabled={!accountReady}>
+                {t("common.next")}
+              </Button>
+            </div>
+          </form>
         ) : null}
 
         {step === "org" ? (
@@ -322,7 +570,7 @@ export function FirstRun({
               >
                 {packOptions.map((id) => (
                   <SelectOption key={id} value={id}>
-                    {id}
+                    {packLabel(id, locale)}
                   </SelectOption>
                 ))}
               </SelectField>
@@ -353,11 +601,16 @@ export function FirstRun({
               <Button
                 type="button"
                 variant="ghost"
-                onClick={() => setStep("vault")}
+                onClick={() => setStep("account")}
               >
                 {t("common.back")}
               </Button>
-              <Button type="submit" disabled={busy || !parentDir}>
+              <Button
+                type="submit"
+                disabled={
+                  busy || !parentDir || !displayName.trim() || !accountReady
+                }
+              >
                 {busy ? t("firstRun.creating") : t("firstRun.org.createButton")}
               </Button>
             </div>
@@ -366,8 +619,4 @@ export function FirstRun({
       </div>
     </div>
   );
-}
-
-function stepIndex(step: Step): number {
-  return step === "language" ? 1 : step === "vault" ? 2 : 3;
 }

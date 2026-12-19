@@ -177,6 +177,7 @@ export function buildSeedDesk(timezone: string, actor = "seed"): SeedDesk {
     label,
     status: "active",
     risk,
+    organization: false,
     screening: { lastAt: null, result: "unscreened", vendor: null },
   });
   const wallets: SeedDesk["wallets"] = [
@@ -557,4 +558,81 @@ export function buildSeedDesk(timezone: string, actor = "seed"): SeedDesk {
     subjectTxs,
     walletTxs,
   };
+}
+
+/**
+ * Two deal drafts that show who the Operator is: the vault's local account
+ * when it has one, otherwise empty so the form fills in the typed guest name.
+ * One posts as is (approved customer); the walk-in waits for KYC.
+ */
+export function buildSeedDrafts(
+  timezone: string,
+  operator: { id: string | null; name: string },
+): Record<string, unknown>[] {
+  const now = new Date();
+  const today = (hour: number) => {
+    const d = new Date(now);
+    d.setHours(hour, 0, 0, 0);
+    return nowIso(timezone, d);
+  };
+  return [
+    {
+      id: SEED_IDS.draftDealBuy,
+      bookedAt: today(10),
+      kind: "otc",
+      primarySubjectId: SEED_IDS.personA,
+      note: "BTC top-up ready to post (sample)",
+      deal: {
+        version: 1,
+        type: "buy",
+        valuationCcy: "USD",
+        operator,
+        receives: [
+          {
+            id: "seed-r1",
+            asset: "BTC",
+            network: "bitcoin",
+            qty: "0.004",
+            rate: "61250",
+            destination: {
+              kind: "customer_wallet",
+              walletId: SEED_IDS.walletA1,
+            },
+          },
+        ],
+        charges: { companyCommission: { mode: "percent", input: "1" } },
+        fiat: { method: "bank_transfer", sourceOfFunds: "salary" },
+        customerComment:
+          "Sample draft: post it to see the operator on the receipt.",
+      },
+    },
+    {
+      id: SEED_IDS.draftDealWalkIn,
+      bookedAt: today(12),
+      kind: "otc",
+      primarySubjectId: SEED_IDS.draftPerson,
+      note: "Walk-in BTC purchase for cash, waiting for KYC (sample)",
+      deal: {
+        version: 1,
+        type: "buy",
+        valuationCcy: "AMD",
+        operator,
+        receives: [
+          {
+            id: "seed-r1",
+            asset: "BTC",
+            network: "bitcoin",
+            qty: "0.0015",
+            rate: "24000000",
+            destination: {
+              kind: "customer_wallet",
+              address: "bc1qsampledesk0000000000000000000000nare3",
+            },
+          },
+        ],
+        fiat: { method: "cash_desk", sourceOfFunds: "savings" },
+        customerComment: "Sample draft: finish KYC before posting.",
+      },
+    },
+  ];
 }

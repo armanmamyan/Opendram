@@ -23,14 +23,18 @@ import {
   revision,
   sha256Ref,
 } from "./primitives.ts";
+import { dealSchema } from "./deal.ts";
 
 /**
  * Funding, FX, source of funds, and the service-fee block.
- * Every key is nullish with no default: a missing key stays off the hashed
- * object so rows posted before this block still verify.
+ * Every key is nullish with no default: rows that do not use a key leave it
+ * off the hashed object.
  */
 const minor = z.number().int().nonnegative();
 const economicsFields = {
+  // Optional: only rows tied to an order carry them.
+  orderId: idSchema("order").optional(),
+  orderRole: z.enum(["sourcing", "fulfil"]).optional(),
   providedAsset: z.string().min(1).nullish(),
   providedAmountMinor: minor.nullish(),
   providedDecimals: z.number().int().nonnegative().nullish(),
@@ -68,6 +72,14 @@ const economicsFields = {
   calcRateId: idSchema("rate").nullish(),
   /** The rate the deal was actually done at (AMD per unit). */
   txRateNum: decimalString.nullish(),
+  /** Optional: when work on the deal began and when it was completed. */
+  startedAt: isoDateTime.nullish(),
+  endedAt: isoDateTime.nullish(),
+  /**
+   * One customer deal with several movements (schema/deal.ts). When
+   * present, the engine derives the top-level ledger fields from it.
+   */
+  deal: dealSchema.nullish(),
 };
 
 /**
@@ -77,8 +89,7 @@ const economicsFields = {
  */
 export const transactionSchema = z.object({
   id: idSchema("tx"),
-  /** Chained rows are never rewritten, so rows posted under v1 keep 1. */
-  schemaVersion: z.union([z.literal(1), z.literal(SCHEMA_VERSION)]),
+  schemaVersion: z.literal(SCHEMA_VERSION),
   localNo: z.number().int().min(1),
   status: z.enum(TX_STATUSES),
   bookedAt: isoDateTime,

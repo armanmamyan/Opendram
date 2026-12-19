@@ -30,9 +30,9 @@ export const subjectSchema = z.object({
   /** Engine-owned: denormalized from the current applicant (kyc/events.jsonl). */
   kycStatus: z.enum(KYC_STATUSES),
   /** Latest applicant the desk treats as current (spec: current_applicant_id). */
-  currentApplicantId: idSchema("applicant").nullable().default(null),
+  currentApplicantId: idSchema("applicant").nullable(),
   /** True when the current approval came from applicant.manual_override. */
-  kycOverridden: z.boolean().default(false),
+  kycOverridden: z.boolean(),
   verifiedAt: isoDateTime.nullable(),
   expiresAt: isoDate.nullable(),
   displayName: z.string().min(1),

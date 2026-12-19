@@ -2,68 +2,72 @@ import { useCallback } from "react";
 import { driver, type DriveStep } from "driver.js";
 import { useI18n } from "@apollo/kit";
 import { SEED_IDS } from "@apollo/engine/schema";
-import { call } from "../lib/casp";
+import { call, isElectron } from "../lib/casp";
+import { useApp } from "../lib/store";
 import { useRouter } from "../lib/router";
 
-/**
- * The nine-step product tour (Driver.js, MIT). Steps navigate between screens
- * and target `data-tour` attributes. Skippable; restart from Help.
- */
 export function useTour() {
   const { t } = useI18n();
+  const { workspace } = useApp();
   const { navigate } = useRouter();
 
   return useCallback(
-    (opts: { seedInstalled: boolean }) => {
-      const wait = (ms = 250) => new Promise((r) => setTimeout(r, ms));
-      const go = async (to: string) => {
-        navigate(to);
-        await wait();
-      };
-      const step = (
-        el: string,
-        key: string,
-        before?: () => Promise<void>,
-      ): DriveStep => ({
-        element: el,
+    ({ seedInstalled }: { seedInstalled: boolean }) => {
+      const customer = `/subjects/${SEED_IDS.personA}?tab=wallets`;
+      const transactions = `/transactions?subject=${SEED_IDS.personA}`;
+      const plan = [
+        ["vault-name", "step1", "/"],
+        ...(isElectron
+          ? [["team", "step9", "/settings?section=team"] as const]
+          : []),
+        ["rail-subjects", "step2", "/subjects"],
+        ...(seedInstalled
+          ? ([
+              ["subject-kyc", "kyc", "/subjects"],
+              ["subject-tabs", "step3", customer],
+              ["attach-wallet", "step4", customer],
+              ["tx-table", "step5", transactions],
+              ["tx-detail", "step6", transactions + "&open=first"],
+            ] as const)
+          : ([
+              ["new-user-button", "kyc", "/subjects"],
+              ["rail-transactions", "step5", "/transactions"],
+            ] as const)),
+        ["rail-exports", "step7", "/exports"],
+        ["help-ai", "step8", "/help?section=ai"],
+      ] as const;
+      let sequence = 0;
+      // Driver resolves its target before highlighting. Wait for the route and
+      // any async record view on both Next and Back, including slow workspaces.
+      async function move(index: number) {
+        const target = plan[index];
+        if (!target) return;
+        const request = ++sequence;
+        navigate(target[2]);
+        for (let attempt = 0; attempt < 20; attempt++) {
+          await new Promise((resolve) => setTimeout(resolve, 75));
+          if (request !== sequence) return;
+          if (document.querySelector(`[data-tour="${target[0]}"]`)) break;
+        }
+        if (tour.isActive()) tour.moveTo(index);
+        else tour.drive(index);
+      }
+      const steps: DriveStep[] = plan.map(([id, key], index) => ({
+        element: `[data-tour="${id}"]`,
         popover: {
           title: t(`tour.${key}.title`),
-          description: t(`tour.${key}.body`),
+          description:
+            key === "step9" && workspace
+              ? t("workspace.guide.work")
+              : t(`tour.${key}.body`),
+          onNextClick: () => {
+            if (index === plan.length - 1) tour.destroy();
+            else void move(index + 1);
+          },
+          onPrevClick: () => void move(index - 1),
         },
-        ...(before ? { onHighlightStarted: () => void before() } : {}),
-      });
-      const seedSubject = opts.seedInstalled
-        ? `/subjects/${SEED_IDS.personA}`
-        : "/subjects";
-      const steps: DriveStep[] = [
-        step('[data-tour="vault-name"]', "step1", () => go("/")),
-        step('[data-tour="rail-subjects"]', "step2", () => go("/subjects")),
-        step('[data-tour="subject-kyc"]', "kyc", () => go("/subjects")),
-        step('[data-tour="subject-tabs"]', "step3", () =>
-          go(`${seedSubject}?tab=wallets`),
-        ),
-        step('[data-tour="attach-wallet"]', "step4"),
-        step('[data-tour="tx-table"]', "step5", () =>
-          go(
-            opts.seedInstalled
-              ? `/transactions?subject=${SEED_IDS.personA}`
-              : "/transactions",
-          ),
-        ),
-        step('[data-tour="tx-detail"]', "step6", () =>
-          go(
-            opts.seedInstalled
-              ? `/transactions?subject=${SEED_IDS.personA}&open=first`
-              : "/transactions",
-          ),
-        ),
-        step('[data-tour="rail-exports"]', "step7", () => go("/exports")),
-        step('[data-tour="help-ai"]', "step8", () => go("/help?section=ai")),
-        step('[data-tour="plan-buttons"]', "step9", () =>
-          go("/settings?section=plan"),
-        ),
-      ];
-      const d = driver({
+      }));
+      const tour = driver({
         showProgress: true,
         progressText: t("tour.progress", {
           current: "{{current}}",
@@ -77,16 +81,17 @@ export function useTour() {
         stagePadding: 6,
         steps,
         onDestroyed: () => {
-          void call("tour.completed.set", { completed: true }).catch(
-            () => undefined,
-          );
-          // Return focus to the document so the tour never traps it.
-          (document.getElementById("main") as HTMLElement | null)?.focus();
+          sequence++;
+          if (!workspace)
+            void call("tour.completed.set", { completed: true }).catch(
+              () => undefined,
+            );
+          document.getElementById("main")?.focus();
           navigate("/");
         },
       });
-      void go("/").then(() => d.drive());
+      void move(0);
     },
-    [t, navigate],
+    [t, navigate, workspace],
   );
 }

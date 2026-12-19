@@ -1,3 +1,4 @@
+import { useApp } from "../../lib/store";
 import { useEffect, useState } from "react";
 import { useI18n } from "@apollo/kit";
 import {
@@ -32,6 +33,7 @@ export function SumsubConnectDialog({
   existing: SumsubConnection | null;
   onConnected: () => void;
 }) {
+  const { workspace } = useApp();
   const { t } = useI18n();
   const locale = useLocale();
   const [displayName, setDisplayName] = useState("Sumsub");
@@ -89,7 +91,11 @@ export function SumsubConnectDialog({
               : t("settings.kyc.sumsub.connect")}
           </DialogTitle>
           <DialogDescription>
-            {t("settings.kyc.sumsub.keysHint")}
+            {t(
+              workspace
+                ? "workspace.sumsubKeys"
+                : "settings.kyc.sumsub.keysHint",
+            )}
           </DialogDescription>
         </DialogHeader>
         <form

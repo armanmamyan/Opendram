@@ -30,10 +30,6 @@ function parse(json: string): StoredSession | null {
   return parsed;
 }
 
-function looksPlaintext(bytes: Buffer): boolean {
-  return bytes.subarray(0, 1).toString("utf8") === "{";
-}
-
 export function loadSession(): StoredSession | null {
   let bytes: Buffer;
   try {
@@ -41,23 +37,7 @@ export function loadSession(): StoredSession | null {
   } catch {
     return null;
   }
-  if (!safeStorage.isEncryptionAvailable()) {
-    // Plaintext tokens from older builds must not stay on disk.
-    if (looksPlaintext(bytes)) clearSession();
-    return null;
-  }
-  if (looksPlaintext(bytes)) {
-    // A plaintext file from an older build: re-save it encrypted.
-    try {
-      const legacy = parse(bytes.toString("utf8"));
-      if (legacy) saveSession(legacy);
-      else clearSession();
-      return legacy;
-    } catch {
-      clearSession();
-      return null;
-    }
-  }
+  if (!safeStorage.isEncryptionAvailable()) return null;
   try {
     return parse(safeStorage.decryptString(bytes));
   } catch {

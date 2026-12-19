@@ -7,12 +7,17 @@ import {
   VAULT_FORMAT,
   assetsConfigSchema,
   namingSchema,
+  companyAccountSchema,
+  localUserSchema,
   orgConfigSchema,
   vaultConfigSchema,
   type AssetsConfig,
   type AuditEvent,
   type Locale,
+  type LocalUser,
+  type CompanyAccount,
   type Naming,
+  type OrgDetails,
   type VaultConfig,
 } from "../schema/index.ts";
 import { EngineError } from "../protocol/errors.ts";
@@ -33,6 +38,7 @@ import {
 import { proposalsReadmeMd } from "./proposals.ts";
 import {
   ensureDir,
+  ephemeralVault,
   exists,
   readText,
   readTextOrNull,
@@ -48,7 +54,7 @@ import { appendJsonl, readJsonl } from "./jsonl.ts";
 import { acquireLock } from "./lock.ts";
 import {
   CUSTOM_ID,
-  LEGACY_DEFAULT_ID,
+  DEFAULT_PACK_ID,
   composeActivePack,
   readPackOverrides,
   resolveInitialPack,
@@ -65,7 +71,6 @@ import type {
 } from "../schema/pack.ts";
 import { VaultPaths } from "./paths.ts";
 import { loadState, type LedgerState } from "./state.ts";
-import { migrateIfNeeded } from "./migrate.ts";
 import { DEFAULT_TIMEZONE, nowIso } from "./time.ts";
 import { ulid } from "ulid";
 
@@ -77,6 +82,8 @@ export interface CreateVaultInput {
   locale?: Locale;
   timezone?: string;
   packId?: string;
+  /** Who works this vault; becomes the Operator on new transactions. */
+  localUser?: LocalUser;
 }
 
 export interface VaultStat {
@@ -87,6 +94,10 @@ export interface VaultStat {
   engineSchemaVersion: number;
   displayName: string;
   legalName: string;
+  /** Full organisation details (address, tax id, company accounts …). */
+  org: OrgDetails;
+  /** The vault's local account; null for vaults made before accounts. */
+  localUser: LocalUser | null;
   locale: Locale;
   timezone: string;
   seedInstalled: boolean;
@@ -145,19 +156,25 @@ export class Vault {
     input: CreateVaultInput,
     actor = "local",
   ): Promise<Vault> {
-    const folderName = /\.(opendram|regtech)$/.test(input.name)
+    const folderName = /\.opendram$/.test(input.name)
       ? input.name
       : `${input.name}.opendram`;
     const root = path.join(input.parentDir, folderName);
     const paths = new VaultPaths(root);
     if (await exists(paths.vaultYaml)) throw new EngineError("VAULT_EXISTS");
+    let localUser: LocalUser | undefined;
+    if (input.localUser !== undefined) {
+      const parsed = localUserSchema.safeParse(input.localUser);
+      if (!parsed.success)
+        throw new EngineError("VALIDATION", {
+          field: `localUser.${parsed.error.issues[0]?.path.join(".") ?? ""}`,
+        });
+      localUser = parsed.data;
+    }
 
     const locale = input.locale ?? "hy";
     const timezone = input.timezone ?? DEFAULT_TIMEZONE;
-    const packId =
-      input.packId && input.packId !== LEGACY_DEFAULT_ID
-        ? input.packId
-        : LEGACY_DEFAULT_ID;
+    const packId = input.packId || DEFAULT_PACK_ID;
     const config: VaultConfig = {
       format: VAULT_FORMAT,
       schemaVersion: SCHEMA_VERSION,
@@ -170,6 +187,7 @@ export class Vault {
         displayName: input.displayName ?? "My CASP",
         legalName: input.legalName ?? "",
       },
+      ...(localUser ? { localUser } : {}),
       seed: { installed: false, removable: true },
       hosted: { linked: false, orgId: null },
       tour: { completed: false },
@@ -214,9 +232,11 @@ export class Vault {
       paths.packYaml,
       stringifyYaml(await resolveInitialPack(packId, locale)),
     );
-    await writeAtomic(paths.readmeMd, readmeMd(config));
-    await writeHelp(paths);
-    await writeAgentPack(paths, config, true);
+    if (!ephemeralVault) {
+      await writeAtomic(paths.readmeMd, readmeMd(config));
+      await writeHelp(paths);
+      await writeAgentPack(paths, config, true);
+    }
 
     const vault = await Vault.open(root, actor);
     await vault.audit("vault.created", "vault", config.vaultId, {});
@@ -242,16 +262,14 @@ export class Vault {
         detail: `vault.yaml: ${parsedConfig.error.issues[0]?.path.join(".")} ${parsedConfig.error.issues[0]?.message}`,
       });
     }
-    let config = parsedConfig.data;
+    const config = parsedConfig.data;
 
-    const release = await acquireLock(paths.lock);
+    // A private workspace copy has no competing desktop process. The Edge
+    // runtime can deny the hostname lookup used by the desktop lock.
+    const release = ephemeralVault
+      ? async () => {}
+      : await acquireLock(paths.lock);
     try {
-      const migration = await migrateIfNeeded(
-        paths,
-        rawConfig,
-        nowIso(config.timezone),
-      );
-      if (migration) config = { ...config, schemaVersion: SCHEMA_VERSION };
       const naming = await readYamlOr(
         paths.namingYaml,
         namingSchema,
@@ -264,17 +282,13 @@ export class Vault {
       );
       const pack = await resolvePack(
         paths,
-        config.pack ?? null,
+        config.pack,
         await readPackOverrides(paths),
         config.locale,
       );
       const state = await loadState(paths, config, naming, assets, pack);
       const vault = new Vault(paths, state, release, actor);
-      await vault.regenerateDocsIfMissing();
-      if (migration)
-        await vault.audit("vault.migrated", "vault", config.vaultId, {
-          ...migration,
-        });
+      if (!ephemeralVault) await vault.regenerateDocsIfMissing();
       if (!state.kycChainOk) {
         await vault.audit("kyc.chain_broken", "vault", config.vaultId, {
           at: state.kycChainBreakAt,
@@ -316,6 +330,8 @@ export class Vault {
       engineSchemaVersion: SCHEMA_VERSION,
       displayName: c.org.displayName,
       legalName: c.org.legalName,
+      org: structuredClone(c.org),
+      localUser: c.localUser ? { ...c.localUser } : null,
       locale: c.locale,
       timezone: c.timezone,
       seedInstalled: c.seed.installed,
@@ -374,7 +390,7 @@ export class Vault {
     await writePackOverrides(this.paths, overrides);
     const pack = await resolvePack(
       this.paths,
-      this.state.config.pack ?? null,
+      this.state.config.pack,
       overrides,
       this.state.config.locale,
     );
@@ -433,23 +449,71 @@ export class Vault {
     locale?: Locale;
     timezone?: string;
     naming?: Partial<Naming>;
+    address?: string;
+    taxId?: string;
+    registrationNumber?: string;
+    phone?: string;
+    email?: string;
+    companyAccounts?: (Omit<CompanyAccount, "id"> & { id?: string })[];
   }): Promise<VaultStat> {
     const before = {
       ...this.state.config.org,
       locale: this.state.config.locale,
       timezone: this.state.config.timezone,
     };
+    let accounts: CompanyAccount[] | undefined;
+    if (input.companyAccounts !== undefined) {
+      if (!Array.isArray(input.companyAccounts))
+        throw new EngineError("VALIDATION", { field: "companyAccounts" });
+      const seen = new Set<string>();
+      accounts = input.companyAccounts.map((a, i) => {
+        const parsed = companyAccountSchema.safeParse({
+          ...a,
+          id: a?.id?.trim() || `ACC-${ulid()}`,
+          ccy: typeof a?.ccy === "string" ? a.ccy.trim().toUpperCase() : a?.ccy,
+        });
+        if (!parsed.success)
+          throw new EngineError("VALIDATION", {
+            field: `companyAccounts.${i}.${parsed.error.issues[0]?.path.join(".") ?? ""}`,
+            detail: parsed.error.issues[0]?.message,
+          });
+        if (seen.has(parsed.data.id))
+          throw new EngineError("VALIDATION", {
+            field: `companyAccounts.${i}.id`,
+            detail: "duplicate account id",
+          });
+        seen.add(parsed.data.id);
+        return parsed.data;
+      });
+    }
     await this.saveConfig((c) => {
       if (input.displayName !== undefined)
         c.org.displayName = input.displayName.trim() || c.org.displayName;
       if (input.legalName !== undefined)
         c.org.legalName = input.legalName.trim();
+      for (const key of [
+        "address",
+        "taxId",
+        "registrationNumber",
+        "phone",
+        "email",
+      ] as const) {
+        const value = input[key];
+        if (value === undefined) continue;
+        if (typeof value !== "string")
+          throw new EngineError("VALIDATION", { field: key });
+        if (value.trim()) c.org[key] = value.trim();
+        else delete c.org[key];
+      }
+      if (accounts !== undefined) {
+        if (accounts.length > 0) c.org.companyAccounts = accounts;
+        else delete c.org.companyAccounts;
+      }
       if (input.locale) c.locale = input.locale;
       if (input.timezone) c.timezone = input.timezone;
     });
     const org = orgConfigSchema.parse({
-      displayName: this.state.config.org.displayName,
-      legalName: this.state.config.org.legalName,
+      ...this.state.config.org,
       timezone: this.state.config.timezone,
     });
     await writeAtomic(this.paths.orgYaml, stringifyYaml(org));
@@ -464,6 +528,18 @@ export class Vault {
     await this.audit("org.updated", "vault", this.state.config.vaultId, {
       before,
       after: this.state.config.org,
+    });
+    return this.stat();
+  }
+
+  async setLocalUser(input: unknown): Promise<VaultStat> {
+    const parsed = localUserSchema.safeParse(input);
+    if (!parsed.success)
+      throw new EngineError("VALIDATION", {
+        field: `localUser.${parsed.error.issues[0]?.path.join(".") ?? ""}`,
+      });
+    await this.saveConfig((c) => {
+      c.localUser = parsed.data;
     });
     return this.stat();
   }

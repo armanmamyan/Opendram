@@ -4,6 +4,7 @@ function desktopOnly(): never {
 }
 export {
   desktopOnly as exportDossierPdf,
+  desktopOnly as exportInstructionPdf,
   desktopOnly as exportMarkdown,
   desktopOnly as exportPdf,
   desktopOnly as exportXlsx,

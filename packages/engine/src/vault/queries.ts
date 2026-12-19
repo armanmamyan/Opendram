@@ -190,7 +190,7 @@ export function crossCheck(vault: Vault): CrossCheck {
   const orphanWallets: WalletListItem[] = [];
   for (const rec of s.wallets.values()) {
     const item = decorateWallet(vault, rec);
-    if (item.subjectCount === 0) orphanWallets.push(item);
+    if (item.owner === "unassigned") orphanWallets.push(item);
   }
   const txWithoutSubject: TxListItem[] = [];
   const onChainTxWithoutWallet: TxListItem[] = [];
@@ -241,7 +241,8 @@ export async function dashboard(vault: Vault): Promise<DashboardStats> {
     if (tx.status === "posted" && tx.bookedAt.startsWith(month)) txThisMonth++;
   const linked = new Set([...s.subjectWallets.values()].map((l) => l.walletId));
   let unlinkedWallets = 0;
-  for (const id of s.wallets.keys()) if (!linked.has(id)) unlinkedWallets++;
+  for (const [id, w] of s.wallets)
+    if (!w.meta.organization && !linked.has(id)) unlinkedWallets++;
   let openCases = 0;
   for (const c of s.cases.values())
     if (c.meta.status === "open" || c.meta.status === "in_review") openCases++;

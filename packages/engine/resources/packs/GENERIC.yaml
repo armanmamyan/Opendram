@@ -23,7 +23,17 @@ labels:
 enums:
   subject.docType: [passport, id_card, residence, registration, other]
   tx.direction:
-    [buy, sell, transfer_in, transfer_out, exchange, fee, adjustment, other]
+    [
+      buy,
+      sell,
+      transfer_in,
+      transfer_out,
+      exchange,
+      fee,
+      adjustment,
+      other,
+      consultancy,
+    ]
   tx.settlement: [cash, non_cash, mixed, none]
 exports:
   xlsx:

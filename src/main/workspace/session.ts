@@ -15,9 +15,32 @@ export interface Credentials {
   expires_at: number;
 }
 
+/**
+ * A workspace this device remembers. Signing out drops the credentials and
+ * keeps the rest, so the next sign-in needs only an email and password.
+ */
 export interface SavedWorkspace extends WorkspaceConnection {
   name: string;
-  credentials: Credentials;
+  /** Set once the first sign-in to the workspace succeeds. */
+  email?: string;
+  credentials: Credentials | null;
+}
+
+export type SignedInWorkspace = SavedWorkspace & { credentials: Credentials };
+
+export function isSignedIn(
+  target: SavedWorkspace | undefined,
+): target is SignedInWorkspace {
+  return Boolean(target?.credentials);
+}
+
+function validCredentials(value: Credentials | null | undefined): boolean {
+  return (
+    value === null ||
+    (typeof value?.access_token === "string" &&
+      typeof value.refresh_token === "string" &&
+      Number.isSafeInteger(value.expires_at))
+  );
 }
 
 function validConnection(item: WorkspaceConnection) {
@@ -30,7 +53,7 @@ function validConnection(item: WorkspaceConnection) {
   }
 }
 
-function secureStorageAvailable(): boolean {
+export function secureStorageAvailable(): boolean {
   return (
     safeStorage.isEncryptionAvailable() &&
     (process.platform !== "linux" ||
@@ -51,10 +74,9 @@ export function loadWorkspaces(): Map<string, SavedWorkspace> {
           (item) =>
             item &&
             validConnection(item) &&
-            typeof item.credentials?.access_token === "string" &&
-            Number.isSafeInteger(item.credentials?.expires_at) &&
-            typeof item.credentials?.refresh_token === "string" &&
-            typeof item.name === "string",
+            validCredentials(item.credentials) &&
+            typeof item.name === "string" &&
+            (item.email === undefined || typeof item.email === "string"),
         )
         .map((item) => [connectionKey(item), item]),
     );

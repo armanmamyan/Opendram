@@ -1,5 +1,25 @@
-const RECORD_HEADS = new Set(["subjects", "wallets", "transactions", "cases"]);
+const RECORD_HEADS = new Set([
+  "subjects",
+  "wallets",
+  "transactions",
+  "cases",
+  "orders",
+]);
 const LIST_FILTERS: Record<string, readonly string[]> = {
+  orders: [
+    "subject",
+    "queue",
+    "q",
+    "operator",
+    "risk",
+    "asset",
+    "network",
+    "kyc",
+    "kyt",
+    "from",
+    "to",
+    "stage",
+  ],
   transactions: ["subject", "wallet", "status"],
 };
 

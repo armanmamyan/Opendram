@@ -28,12 +28,14 @@ export function ManualKycDialog({
     manualDefaults(subject),
   );
   const [showErrors, setShowErrors] = useState(false);
+  const [dirty, setDirty] = useState(false);
   useEffect(() => {
-    if (open) {
+    if (!open) setDirty(false);
+    if (open && !dirty) {
       setValue(manualDefaults(subject));
       setShowErrors(false);
     }
-  }, [open, subject]);
+  }, [open, subject, dirty]);
   return (
     <ConfirmDialog
       open={open}
@@ -55,7 +57,10 @@ export function ManualKycDialog({
     >
       <ManualKycFields
         value={value}
-        onChange={setValue}
+        onChange={(next) => {
+          setDirty(true);
+          setValue(next);
+        }}
         idPrefix="md-kyc"
         showErrors={showErrors}
       />

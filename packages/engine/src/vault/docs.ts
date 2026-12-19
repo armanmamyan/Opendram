@@ -179,6 +179,14 @@ delete or reorder lines. Never rewrite \`hash\` or \`prevHash\`.
 
 Corrections to a posted row are a new adjustment with \`replacesId\`, applied by
 the operator in the app.
+
+A row may carry a \`deal\` block (several asset movements, services, charges,
+totals and a posting snapshot). The app computes its totals and the ledger
+fields; never edit them by hand.
+
+\`events.jsonl\` records what changes after posting (customer signed,
+per-movement settlement, document exports). It is append-only and
+hash-chained like the rows: never edit, delete or reorder lines.
 `;
 }
 
@@ -403,8 +411,12 @@ Everything in this \`seed/\` folder is **fake** example data: three subjects, fo
 wallets (one deliberately without an owner), eight transactions and one case.
 The app shows these rows next to yours so the tour has something to click.
 
-To delete them: **Help → Remove sample desk**. That removes this folder only.
-Rows you created yourself are never touched.
+Two sample deal drafts sit with your own drafts in \`transactions/drafts/\`
+(ids starting \`TX-0SEEDTXN\`). Their Operator is your local account. One is
+ready to post; the walk-in customer's waits for KYC.
+
+To delete them: **Help → Remove sample desk**. That removes this folder and any
+sample draft you have not posted. Rows you created yourself are never touched.
 
 Never copy these names, documents or addresses into real records.
 `;

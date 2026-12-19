@@ -160,20 +160,6 @@ for (const mode of ["signUp", "signIn"]) {
   });
 }
 
-test("existing installations are migrated even when their session expired", async () => {
-  // Simulate an auth.bin created before account history existed.
-  writeFileSync(
-    path.join(userData, "auth.bin"),
-    JSON.stringify({ ...session(), refreshExpiresAt: 0 }),
-  );
-  const auth = new AuthManager();
-  const status = await auth.start();
-  assert.equal(status.state, "expired");
-  assert.equal(status.hasRegisteredAccount, true);
-  assert.equal(status.initialized, true);
-  await auth.signOut();
-});
-
 test("startup waits for silent refresh before deciding whether sign-in is needed", async () => {
   saveSession(session());
   let finishRefresh;
@@ -238,15 +224,4 @@ test("tokens are never written in plaintext", async () => {
   encryption = false;
   saveSession(session());
   assert.equal(existsSync(path.join(userData, "auth.bin")), false);
-  // A plaintext file left by an older build is removed, not trusted.
-  writeFileSync(path.join(userData, "auth.bin"), JSON.stringify(session()));
-  assert.equal((await new AuthManager().start()).state, "signedOut");
-  assert.equal(existsSync(path.join(userData, "auth.bin")), false);
-});
-
-test("a plaintext session from an older build is re-saved encrypted", async () => {
-  writeFileSync(path.join(userData, "auth.bin"), JSON.stringify(session()));
-  assert.equal(loadSession()?.refreshToken, "refresh");
-  const stored = readFileSync(path.join(userData, "auth.bin"), "utf8");
-  assert.ok(stored.startsWith("enc:"));
 });

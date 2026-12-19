@@ -4,7 +4,7 @@ import { randomBytes } from "node:crypto";
 import { EventEmitter } from "node:events";
 import { ApiError, NetworkError, api, type TokenResponse } from "./api.ts";
 import { config } from "./config.ts";
-import { registration, rememberAccount, settings } from "./store.ts";
+import { registration, settings } from "./store.ts";
 import { hostCopy } from "../shared/host-copy.ts";
 import {
   clearSession,
@@ -86,8 +86,6 @@ export class AuthManager extends EventEmitter {
       this.setState("signedOut");
       return this.status();
     }
-    // Migrate existing installations, including sessions that cannot refresh.
-    rememberAccount();
     this.setState("signedIn", { silent: true });
     await this.refresh();
     this.scheduleRefresh();

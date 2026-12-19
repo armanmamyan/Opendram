@@ -28,7 +28,25 @@ export async function jsonRequest<T>(
   if (!response.ok) {
     const body = (await response.json().catch(() => null)) as {
       code?: unknown;
+      error_code?: unknown;
     } | null;
+    // Supabase Auth uses lowercase codes. Never forward its raw message or payload.
+    if (failureCode === "WORKSPACE_AUTH_FAILED") {
+      const authCode = body?.error_code ?? body?.code;
+      if (authCode === "weak_password")
+        throw new WorkspaceError("PASSWORD_WEAK", response.status);
+      if (authCode === "same_password")
+        throw new WorkspaceError("PASSWORD_UNCHANGED", response.status);
+      if (authCode === "otp_expired")
+        throw new WorkspaceError("INVITE_INVALID", response.status);
+      if (
+        authCode === "reauthentication_needed" ||
+        authCode === "session_not_found"
+      )
+        throw new WorkspaceError("SIGN_IN_REQUIRED", response.status);
+      if (response.status === 429)
+        throw new WorkspaceError("WORKSPACE_AUTH_RATE_LIMIT", response.status);
+    }
     const code =
       typeof body?.code === "string" && /^[A-Z_]{3,60}$/.test(body.code)
         ? body.code

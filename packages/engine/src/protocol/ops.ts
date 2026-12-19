@@ -16,9 +16,12 @@ import type {
 } from "../schema/index.ts";
 import type { RateLookup, RatesToday } from "../vault/rates.ts";
 import type { KytView } from "../vault/kyt.ts";
+import type { TxOperationalState } from "../vault/tx-events.ts";
+import type { TxEvent, CompanyAccount, LocalUser } from "../schema/index.ts";
 import type { OrderListItem } from "../vault/orders.ts";
 import type {
   OrderCreateInput,
+  OrderUpdateInput,
   OrderRecord,
   OrderStatus,
 } from "../schema/index.ts";
@@ -46,6 +49,8 @@ import type {
   DossierInput,
   DossierResult,
   ExportResult,
+  InstructionInput,
+  InstructionResult,
   ExportScope,
 } from "../exports/index.ts";
 import type {
@@ -83,6 +88,8 @@ export interface Ops {
     payload: void;
     result: { path: string; displayName: string; lastOpenedAt: string }[];
   };
+  /** Sets or replaces the local vault's account (name and desk role). */
+  "vault.localUser.set": { payload: LocalUser; result: VaultStat };
 
   "org.update": {
     payload: {
@@ -91,6 +98,14 @@ export interface Ops {
       locale?: Locale;
       timezone?: string;
       naming?: Partial<Naming>;
+      /** Printed on customer documents. "" clears a value. */
+      address?: string;
+      taxId?: string;
+      registrationNumber?: string;
+      phone?: string;
+      email?: string;
+      /** Replaces the whole list. A missing id is generated. */
+      companyAccounts?: (Omit<CompanyAccount, "id"> & { id?: string })[];
     };
     result: VaultStat;
   };
@@ -281,6 +296,33 @@ export interface Ops {
     payload: void;
     result: { ok: boolean; breakAt: string | null; length: number };
   };
+  /** Customer signed on/off on a posted row (transactions/events.jsonl). */
+  "tx.signature.set": {
+    payload: { txId: string; signed: boolean; actorRole?: string };
+    result: TxOperationalState;
+  };
+  /** Settlement of one deal movement; void and replaced rows are refused. */
+  "tx.settlement.update": {
+    payload: {
+      txId: string;
+      movementId: string;
+      status: "pending" | "settled" | "failed";
+      transferRef?: string;
+      note?: string;
+      actorRole?: string;
+    };
+    result: TxOperationalState;
+  };
+  /** Record that a customer document was exported. */
+  "tx.document.exported": {
+    payload: { txId: string; language: Locale; actorRole?: string };
+    result: TxOperationalState;
+  };
+  "tx.events.list": { payload: { txId: string }; result: TxEvent[] };
+  "tx.events.chain.verify": {
+    payload: void;
+    result: { ok: boolean; breakAt: string | null; length: number };
+  };
 
   "kyt.list": { payload: { txId: string }; result: KytView };
   "kyt.summary": { payload: void; result: Record<string, KytSeverity> };
@@ -376,6 +418,18 @@ export interface Ops {
     result: { removed: boolean };
   };
 
+  "order.queue": {
+    payload: { subjectId?: string };
+    result: {
+      rows: OrderListItem[];
+      operators: { id: string; name: string }[];
+      me: string;
+    };
+  };
+  "order.assign": {
+    payload: { id: string; operatorId: string | null };
+    result: OrderRecord;
+  };
   "order.list": {
     payload: {
       status?: OrderStatus | "open" | "all";
@@ -389,14 +443,7 @@ export interface Ops {
   };
   "order.create": { payload: OrderCreateInput; result: OrderRecord };
   "order.update": {
-    payload: {
-      id: string;
-      network?: string | null;
-      qty?: string;
-      quotedRate?: string | null;
-      dueAt?: string | null;
-      body?: string;
-    };
+    payload: OrderUpdateInput;
     result: OrderRecord;
   };
   "order.transition": {
@@ -414,7 +461,7 @@ export interface Ops {
   };
 
   "case.list": {
-    payload: { status?: string; subjectId?: string } | void;
+    payload: { status?: string; subjectId?: string; txId?: string } | void;
     result: CaseListItem[];
   };
   "case.get": {
@@ -437,6 +484,10 @@ export interface Ops {
   "export.md": { payload: { scope?: ExportScope }; result: ExportResult };
   /** One user's PDF dossier with selected photos embedded and PDFs appended. */
   "export.dossierPdf": { payload: DossierInput; result: DossierResult };
+  "export.instructionPdf": {
+    payload: InstructionInput;
+    result: InstructionResult;
+  };
 
   "seed.install": { payload: void; result: { installed: true } };
   "seed.remove": {
@@ -490,6 +541,7 @@ export const OP_NAMES = [
   "vault.close",
   "vault.stat",
   "vault.recent",
+  "vault.localUser.set",
   "org.update",
   "naming.get",
   "assets.get",
@@ -535,6 +587,11 @@ export const OP_NAMES = [
   "tx.void",
   "tx.adjust",
   "tx.chain.verify",
+  "tx.signature.set",
+  "tx.settlement.update",
+  "tx.document.exported",
+  "tx.events.list",
+  "tx.events.chain.verify",
   "kyt.list",
   "kyt.summary",
   "kyt.record",
@@ -556,6 +613,8 @@ export const OP_NAMES = [
   "rates.today",
   "rates.record",
   "rates.remove",
+  "order.queue",
+  "order.assign",
   "order.list",
   "order.get",
   "order.create",
@@ -574,6 +633,7 @@ export const OP_NAMES = [
   "export.pdf",
   "export.md",
   "export.dossierPdf",
+  "export.instructionPdf",
   "seed.install",
   "seed.remove",
   "audit.list",
@@ -596,6 +656,7 @@ export const MUTATING_OPS = new Set<OpName>([
   "vault.create",
   "vault.open",
   "vault.close",
+  "vault.localUser.set",
   "org.update",
   "tour.completed.set",
   "interest.upgrade.set",
@@ -624,6 +685,10 @@ export const MUTATING_OPS = new Set<OpName>([
   "tx.post",
   "tx.void",
   "tx.adjust",
+  "tx.signature.set",
+  "tx.settlement.update",
+  "tx.document.exported",
+  "order.assign",
   "order.create",
   "order.update",
   "order.transition",
@@ -641,6 +706,7 @@ export const MUTATING_OPS = new Set<OpName>([
   "export.pdf",
   "export.md",
   "export.dossierPdf",
+  "export.instructionPdf",
   "seed.install",
   "seed.remove",
   "proposal.apply",
@@ -671,6 +737,10 @@ export const ROLE_STAMPED_OPS = new Set<OpName>([
   "applicant.manual",
   "applicant.override",
   "tx.post",
+  "tx.signature.set",
+  "tx.settlement.update",
+  "tx.document.exported",
+  "export.instructionPdf",
   "kyt.record",
   "risk.assess",
   "risk.apply",

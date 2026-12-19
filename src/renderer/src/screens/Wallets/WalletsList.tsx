@@ -1,70 +1,61 @@
-import {
-  RecordDialog,
-  RecordDialogContent,
-  RecordDialogCancel,
-} from "../../components/RecordDialog";
-import { Input, Checkbox } from "../../components/controls";
-import { useEffect, useState, useTransition } from "react";
+import { Input } from "../../components/controls";
+import { useEffect, useState } from "react";
 import { useI18n } from "@apollo/kit";
 import { PageHeader } from "../../components/PageHeader";
-import {
-  ADDRESS_TYPES,
-  CHAINS,
-  RISK_LEVELS,
-  WALLET_STATUSES,
-  type Wallet,
-} from "@apollo/engine/schema";
-import type { WalletListItem } from "@apollo/engine";
-import type { EngineFailure } from "@apollo/engine/protocol";
+import type { WalletListItem, WalletOwner } from "@apollo/engine";
 import { Button } from "@/components/ui/button";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import {
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import { Link2, Plus, Wallet as WalletIcon } from "lucide-react";
-import { call, failureMessage } from "../../lib/casp";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Plus, Wallet as WalletIcon } from "lucide-react";
+import { call } from "../../lib/casp";
 import { useApp, useOp } from "../../lib/store";
 import { useRouter } from "../../lib/router";
 import {
   Address,
   DataTable,
   EmptyState,
-  EnumSelect,
   ErrorBanner,
-  Field,
   LocalNo,
-  Money,
   Pill,
-  SectionTitle,
-  failureOf,
   useLocale,
   type Column,
 } from "../../components/bits";
-import { AttachModal, type AttachMode } from "../../components/AttachModal";
-import { fmtDateTime } from "../../lib/format";
 import { enumLabel } from "../../i18n";
 import { WalletFormDialog } from "./WalletFormDialog";
 
+const OWNERS: readonly WalletOwner[] = [
+  "organization",
+  "customer",
+  "unassigned",
+];
+
+/**
+ * Wallets are kept apart by owner: the organization's own wallets, wallets
+ * that belong to customers, and wallets nobody has been assigned to yet.
+ */
 export function WalletsList() {
   const { t } = useI18n();
   const locale = useLocale();
   const { naming } = useApp();
   const { route, navigate, setQuery } = useRouter();
   const [q, setQ] = useState("");
-  const [unlinked, setUnlinked] = useState(
-    () => route.query.get("unlinked") === "1",
-  );
   const { data, loading, error } = useOp(
-    () => call("wallet.list", { query: q, unlinkedOnly: unlinked }),
-    [q, unlinked],
+    () => call("wallet.list", { query: q }),
+    [q],
   );
   const [formOpen, setFormOpen] = useState(route.query.get("new") === "1");
   useEffect(() => setFormOpen(route.query.get("new") === "1"), [route.query]);
-  useEffect(() => {
-    setUnlinked(route.query.get("unlinked") === "1");
-  }, [route.query]);
+
+  const selectedId = route.segments[1];
+  const asked = route.query.get("owner") as WalletOwner | null;
+  // An open wallet picks the tab it lives in.
+  const owner: WalletOwner =
+    asked && OWNERS.includes(asked)
+      ? asked
+      : ((data ?? []).find((w) => w.id === selectedId)?.owner ??
+        "organization");
+  const count = (o: WalletOwner) =>
+    (data ?? []).filter((w) => w.owner === o).length;
+  const rows = (data ?? []).filter((w) => w.owner === owner);
 
   const columns: Column<WalletListItem>[] = [
     {
@@ -72,6 +63,15 @@ export function WalletsList() {
       header: "#",
       width: "56px",
       cell: (w) => <LocalNo n={w.localNo} />,
+    },
+    {
+      key: "label",
+      header: t("wallets.col.label"),
+      cell: (w) => (
+        <span className="font-medium">
+          {w.label || enumLabel(w.chain, locale)}
+        </span>
+      ),
     },
     {
       key: "address",
@@ -83,30 +83,17 @@ export function WalletsList() {
       header: t("wallets.col.chain"),
       cell: (w) => enumLabel(w.chain, locale),
     },
-    {
-      key: "label",
-      header: t("wallets.col.label"),
-      cell: (w) => (
-        <span>
-          <span className="block font-medium">
-            {w.label || enumLabel(w.chain, locale)}
-          </span>
-          <span className="text-muted-foreground block text-xs">
-            {w.address.slice(0, 10)}…{w.address.slice(-6)}
-          </span>
-        </span>
-      ),
-    },
-    {
-      key: "subjects",
-      header: t("wallets.col.subjects"),
-      cell: (w) =>
-        w.subjectNames.length ? (
-          <span className="truncate">{w.subjectNames.join(", ")}</span>
-        ) : (
-          <span className="text-warning-foreground">0</span>
-        ),
-    },
+    ...(owner === "customer"
+      ? [
+          {
+            key: "subjects",
+            header: t("wallets.col.subjects"),
+            cell: (w: WalletListItem) => (
+              <span className="truncate">{w.subjectNames.join(", ")}</span>
+            ),
+          } as const,
+        ]
+      : []),
     {
       key: "txs",
       header: t("subjects.col.txs"),
@@ -125,67 +112,78 @@ export function WalletsList() {
     },
   ];
 
+  const newButton = (size?: "sm") => (
+    <Button size={size} onClick={() => setFormOpen(true)}>
+      <Plus aria-hidden /> {t("wallets.new")}
+    </Button>
+  );
+
   return (
     <div className="p-6">
       <PageHeader
         title={naming?.wallets ?? t("wallets.title")}
         description={t("wallets.description")}
-        actions={
-          <Button onClick={() => setFormOpen(true)}>
-            <Plus aria-hidden /> {t("wallets.new")}
-          </Button>
-        }
+        actions={newButton()}
       />
+      <Tabs
+        value={owner}
+        onValueChange={(v) => setQuery({ owner: v }, { replace: true })}
+        className="mb-3"
+      >
+        <TabsList>
+          {OWNERS.map((o) => (
+            <TabsTrigger key={o} value={o}>
+              {t(`wallets.owner.${o}`)}{" "}
+              <span
+                className={`num ml-1 ${o === "unassigned" && count(o) > 0 ? "text-warning-text" : "text-muted-foreground"}`}
+              >
+                {data ? count(o) : ""}
+              </span>
+            </TabsTrigger>
+          ))}
+        </TabsList>
+      </Tabs>
       <div className="mb-3 flex flex-wrap items-center gap-3">
         <Input
           value={q}
           onChange={(e) => setQ(e.target.value)}
-          aria-label={t("common.search")}
-          placeholder={t("common.search")}
-          className="mono h-8 w-72"
+          aria-label={t("wallets.search")}
+          placeholder={t("wallets.search")}
+          className="h-8 w-80"
         />
-        <label className="flex items-center gap-2 text-sm">
-          <Checkbox
-            checked={unlinked}
-            onCheckedChange={(value) => {
-              const on = value === true;
-              setUnlinked(on);
-              setQuery({ unlinked: on ? "1" : null }, { replace: true });
-            }}
-          />{" "}
-          {t("wallets.filter.unlinkedOnly")}
-        </label>
+        <p className="text-muted-foreground text-xs">
+          {t(`wallets.owner.${owner}.hint`)}
+        </p>
       </div>
       <ErrorBanner message={error} />
       <div className="border-border bg-card rounded-md border">
         <DataTable
-          rows={data ?? []}
+          rows={rows}
           loading={loading}
           columns={
-            route.segments[1]
+            selectedId
               ? ["label", "chain", "screening"].map((key) =>
                   columns.find((column) => column.key === key)!,
                 )
               : columns
           }
-          selectedKey={route.segments[1]}
+          selectedKey={selectedId}
           rowKey={(w) => w.id}
-          onOpen={(w) => navigate(`/wallets/${w.id}`)}
+          onOpen={(w) => navigate(`/wallets/${w.id}?owner=${owner}`)}
           empty={
             <EmptyState
               icon={WalletIcon}
-              title={t("wallets.empty")}
-              action={
-                <Button size="sm" onClick={() => setFormOpen(true)}>
-                  <Plus aria-hidden /> {t("wallets.new")}
-                </Button>
-              }
+              title={t(
+                q.trim() ? "common.noResults" : `wallets.owner.${owner}.empty`,
+              )}
+              action={owner === "unassigned" ? undefined : newButton("sm")}
             />
           }
         />
       </div>
       <WalletFormDialog
         open={formOpen}
+        defaultOwner={owner === "organization" ? "organization" : "customer"}
         onOpenChange={(o) => {
           setFormOpen(o);
           if (!o && route.query.get("new") === "1")

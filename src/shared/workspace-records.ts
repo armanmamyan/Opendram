@@ -15,7 +15,7 @@ const recordFiles = [
   new RegExp(`^transactions/drafts/${identifier}\\.json$`),
   /^transactions\/[0-9]{4}\/[0-9]{2}\.jsonl$/,
   /^links\/(subject-wallets|subject-transactions|wallet-transactions)\.jsonl$/,
-  /^(audit|kyt|kyc)\/events\.jsonl$/,
+  /^(audit|kyt|kyc|transactions)\/events\.jsonl$/,
   /^risk\/assessments\.jsonl$/,
   /^rates\/rates\.jsonl$/,
 ];

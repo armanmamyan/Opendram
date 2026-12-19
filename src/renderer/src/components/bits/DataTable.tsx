@@ -43,6 +43,7 @@ export function DataTable<T>({
     );
   if (rows.length === 0) return <>{empty}</>;
   const onKey = (e: React.KeyboardEvent) => {
+    if (e.target !== e.currentTarget) return;
     if (e.key === "ArrowDown") {
       e.preventDefault();
       setCursor((c) => Math.min(rows.length - 1, c + 1));

@@ -13,6 +13,7 @@ import {
 } from "../schema/index.ts";
 import type { SumsubKytResult, SumsubKytTxn } from "../kyc/sumsub.ts";
 import { EngineError } from "../protocol/errors.ts";
+import { openTxFailedCase } from "./cases.ts";
 import { sealRow, verifyRows } from "./chain.ts";
 import { newId } from "./ids.ts";
 import { appendJsonl } from "./jsonl.ts";
@@ -40,7 +41,7 @@ export function maxSeverity(rows: readonly { severity: KytSeverity }[]) {
 }
 
 /** Rows in force: the latest Sumsub batch plus manual rows, minus superseded ones. */
-function activeRows(entries: readonly KytEntry[]): KytEntry[] {
+export function activeRows(entries: readonly KytEntry[]): KytEntry[] {
   let latestBatch: string | null = null;
   for (const e of entries) if (e.source === "sumsub") latestBatch = e.batchId;
   const hidden = new Set<string>();
@@ -126,6 +127,14 @@ function requireTx(vault: Vault, txId: string): Transaction {
   return tx;
 }
 
+/** A blocked or severe result fails the transaction and opens a case. */
+function failed(row: {
+  severity: KytSeverity;
+  decision: KytDecision | null;
+}): boolean {
+  return row.decision === "block" || row.severity === "severe";
+}
+
 /** Manual factor, or an override/withdrawal of an earlier one. */
 export async function recordKyt(vault: Vault, raw: unknown): Promise<KytView> {
   vault.assertWritable();
@@ -166,6 +175,8 @@ export async function recordKyt(vault: Vault, raw: unknown): Promise<KytView> {
     input.txId,
     { kytId: row.id, severity: row.severity, actorRole: row.actorRole },
   );
+  if (!row.removed && failed(row))
+    await openTxFailedCase(vault, input.txId, [row.factor]);
   return listKyt(vault, input.txId);
 }
 
@@ -236,6 +247,7 @@ export async function recordSumsubKyt(
     removed: false,
     actorRole: input.actorRole as DeskRole,
   };
+  const failedFactors: string[] = [];
   await appendKyt(vault, {
     ...base,
     factor: "Sumsub KYT score",
@@ -245,8 +257,10 @@ export async function recordSumsubKyt(
     decision: overall.decision,
     ruleId: null,
   });
+  if (failed(overall)) failedFactors.push("Sumsub KYT score");
   for (const rule of r.rules) {
     const s = severityOf(rule.score, rule.action);
+    if (failed(s)) failedFactors.push(rule.name);
     await appendKyt(vault, {
       ...base,
       factor: rule.name,
@@ -263,6 +277,8 @@ export async function recordSumsubKyt(
     rules: r.rules.length,
     actorRole: input.actorRole,
   });
+  if (failedFactors.length)
+    await openTxFailedCase(vault, input.txId, failedFactors);
   return listKyt(vault, input.txId);
 }
 

@@ -56,6 +56,7 @@ import {
   toInputDateTime,
 } from "../../lib/format";
 import { enumLabel } from "../../i18n";
+import { dealAssetLabel, fmtDealMoney } from "./deal/deal-format";
 
 export function TransactionsList() {
   const { t } = useI18n();
@@ -107,7 +108,9 @@ export function TransactionsList() {
         x.localNo ? (
           <LocalNo n={x.localNo} />
         ) : (
-          <span className="text-muted-foreground text-xs">draft</span>
+          <span className="text-muted-foreground text-xs">
+            {t("tx.status.draft")}
+          </span>
         ),
     },
     {
@@ -138,8 +141,9 @@ export function TransactionsList() {
       header: t("tx.col.asset"),
       cell: (x) => (
         <span className="mono">
-          {x.asset}
-          {x.assetOut ? ` → ${x.assetOut}` : ""}
+          {x.deal
+            ? dealAssetLabel(x.deal, t)
+            : `${x.asset}${x.assetOut ? ` → ${x.assetOut}` : ""}`}
         </span>
       ),
     },
@@ -147,7 +151,8 @@ export function TransactionsList() {
       key: "qty",
       header: t("tx.col.qty"),
       align: "right",
-      cell: (x) => <Money value={x.qty} />,
+      cell: (x) =>
+        x.deal?.type === "consultancy" ? "—" : <Money value={x.qty} />,
     },
     {
       key: "price",
@@ -159,7 +164,15 @@ export function TransactionsList() {
       key: "notional",
       header: t("tx.col.notional"),
       align: "right",
-      cell: (x) => <Money value={x.notionalQuote} ccy={x.quoteCcy} />,
+      // A deal shows the amount that moves with the customer (payable or payout).
+      cell: (x) =>
+        x.deal?.totals ? (
+          <span className="num">
+            {fmtDealMoney(x.deal.totals.fiatMinor, x.deal.valuationCcy)}
+          </span>
+        ) : (
+          <Money value={x.notionalQuote} ccy={x.quoteCcy} />
+        ),
     },
     {
       key: "fee",
@@ -198,7 +211,7 @@ export function TransactionsList() {
                 {enumLabel("internal", locale)}
               </span>
             ) : (
-              <span className="text-warning-foreground">—</span>
+              <span className="text-warning-text">—</span>
             )))
           : "—",
     },
@@ -226,9 +239,10 @@ export function TransactionsList() {
         <Input
           value={q}
           onChange={(e) => setQ(e.target.value)}
-          aria-label={t("common.search")}
-          placeholder={t("common.search")}
-          className="h-8 w-56"
+          aria-label={t("tx.search")}
+          placeholder={t("tx.search")}
+          title={t("tx.search")}
+          className="h-8 w-72"
           disabled={status === "draft"}
         />
         <SelectField
@@ -247,20 +261,40 @@ export function TransactionsList() {
             {t("tx.drafts")} ({drafts?.length ?? 0})
           </SelectOption>
         </SelectField>
-        <Input
-          type="date"
-          value={from}
-          onChange={(e) => setFrom(e.target.value)}
-          className="h-8 w-40"
-          aria-label={t("exports.from")}
-        />
-        <Input
-          type="date"
-          value={to}
-          onChange={(e) => setTo(e.target.value)}
-          className="h-8 w-40"
-          aria-label={t("exports.to")}
-        />
+        <label className="text-muted-foreground flex items-center gap-1.5 text-xs">
+          {t("tx.filter.from")}
+          <Input
+            type="date"
+            value={from}
+            max={to || undefined}
+            onChange={(e) => setFrom(e.target.value)}
+            className="text-foreground h-8 w-40"
+            disabled={status === "draft"}
+          />
+        </label>
+        <label className="text-muted-foreground flex items-center gap-1.5 text-xs">
+          {t("tx.filter.to")}
+          <Input
+            type="date"
+            value={to}
+            min={from || undefined}
+            onChange={(e) => setTo(e.target.value)}
+            className="text-foreground h-8 w-40"
+            disabled={status === "draft"}
+          />
+        </label>
+        {from || to ? (
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => {
+              setFrom("");
+              setTo("");
+            }}
+          >
+            {t("tx.filter.clearDates")}
+          </Button>
+        ) : null}
         {subjectId || walletId ? (
           <Button
             variant="ghost"

@@ -28,6 +28,7 @@ import {
 } from "../schema/index.ts";
 import { EngineError } from "../protocol/errors.ts";
 import { GENESIS_HASH, hashRecord } from "./canonical.ts";
+import { openKycRejectedCase } from "./cases.ts";
 import { writeAtomic } from "./fs.ts";
 import { stringifyYaml } from "./frontmatter.ts";
 import { newId } from "./ids.ts";
@@ -176,6 +177,8 @@ async function syncSubject(
     rec.body,
   );
   vault.state.subjects.set(subjectId, { meta, body: rec.body });
+  if (kycStatus === "rejected" && rec.meta.kycStatus !== "rejected")
+    await openKycRejectedCase(vault, subjectId);
 }
 
 function requireApplicant(vault: Vault, applicantId: string): Applicant {

@@ -2,7 +2,9 @@ import type {
   WorkspaceAiReview,
   WorkspaceConnection,
   WorkspaceRoster,
+  SavedWorkspaceInfo,
   WorkspaceSessionInfo,
+  WorkspaceSetupDraft,
   WorkspaceSetupInput,
 } from "./workspace.ts";
 /**
@@ -63,6 +65,8 @@ export interface HostInfo {
   telemetryAvailable: boolean;
   /** Public privacy notice; null when this build has no web origin. */
   privacyUrl: string | null;
+  /** Installer download page, for when the app cannot update itself. */
+  downloadUrl: string | null;
 }
 
 export interface HostSettings {
@@ -130,6 +134,10 @@ export interface RecentVault {
   displayName: string;
   lastOpenedAt: string;
   archived?: boolean;
+  /** The team workspace this vault was uploaded to (set by "Import"). */
+  workspace?: Pick<WorkspaceConnection, "provider" | "origin" | "project"> & {
+    name: string;
+  };
 }
 
 export interface HostOps {
@@ -154,6 +162,15 @@ export interface HostOps {
   "host.openExternal": { payload: { url: string }; result: { ok: boolean } };
   "host.recents": { payload: void; result: RecentVault[] };
   "host.recents.remove": { payload: { path: string }; result: RecentVault[] };
+  /**
+   * Move a local vault folder to the Trash. A vault uploaded to a team
+   * workspace is uploaded again first (finishing or verifying the upload);
+   * if that can't complete, nothing is deleted.
+   */
+  "host.vault.delete": {
+    payload: { path: string };
+    result: { uploadedTo: string | null };
+  };
   "host.window.minimize": { payload: void; result: void };
   "host.window.toggleMaximize": { payload: void; result: void };
   "host.window.close": { payload: void; result: void };
@@ -211,27 +228,55 @@ export interface HostOps {
   "workspace.status": { payload: void; result: WorkspaceSessionInfo | null };
   "workspace.list": {
     payload: void;
-    result: (WorkspaceConnection & { name: string })[];
+    result: SavedWorkspaceInfo[];
   };
   "workspace.neonPilot": { payload: void; result: boolean };
   "workspace.pending": { payload: void; result: string | null };
+  /** The unfinished owner setup, if any (see WorkspaceSetupDraft). */
+  "workspace.draft.get": { payload: void; result: WorkspaceSetupDraft | null };
+  /** Save what the owner typed so far (no link, no token), or null to discard. */
+  "workspace.draft.save": {
+    payload: Omit<WorkspaceSetupDraft, "link" | "savedAt"> | null;
+    result: void;
+  };
   "workspace.setup": {
     payload: WorkspaceSetupInput & { mode: "create" | "upgrade" | "recover" };
     result: string | null;
   };
   "workspace.accept": {
-    payload: { link: string; password: string };
-    result: WorkspaceSessionInfo;
+    // A null password resumes only a verified, password-saved session in main.
+    payload: { link: string; password: string | null };
+    result:
+      | WorkspaceSessionInfo
+      | { passwordSaved: true; issue: string; status: number };
   };
   "workspace.signIn": {
     payload: WorkspaceConnection & { email: string; password: string };
     result: WorkspaceSessionInfo;
   };
+  /** Sends the reset email. Main remembers which account asked. */
+  "workspace.requestReset": {
+    payload: WorkspaceConnection & { email: string };
+    result: void;
+  };
+  /** Checks the emailed code. The session it grants stays in main. */
+  "workspace.verifyReset": { payload: { code: string }; result: void };
+  /** Owner maintenance: reset emails carry a code (needs SMTP) or a link. */
+  "workspace.resetEmail": {
+    payload: { project: string; token: string; mode: "code" | "link" };
+    result: void;
+  };
   "workspace.open": {
     payload: Pick<WorkspaceConnection, "project" | "provider" | "origin">;
     result: WorkspaceSessionInfo;
   };
+  /** End the session; the workspace stays in the saved list. */
   "workspace.signOut": { payload: void; result: void };
+  /** Remove a saved workspace, its email and its session from this device. */
+  "workspace.forget": {
+    payload: Pick<WorkspaceConnection, "project" | "provider" | "origin">;
+    result: void;
+  };
   "workspace.ai.create": {
     payload: { selection: string[] };
     result: { path: string | null };

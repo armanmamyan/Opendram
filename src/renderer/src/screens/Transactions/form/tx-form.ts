@@ -10,6 +10,9 @@ import {
 
 export interface TxForm {
   bookedAt: string;
+  /** Optional: when work on the deal began and when it was completed. */
+  startedAt: string;
+  endedAt: string;
   direction: string;
   kind: string;
   asset: string;
@@ -77,6 +80,8 @@ export function initialTxForm(
     v != null ? formatMinor(v, d ?? 0) : "";
   return {
     bookedAt: src ? toInputDateTime(src.bookedAt) : nowLocalInput(opts.tz),
+    startedAt: src?.startedAt ? toInputDateTime(src.startedAt) : "",
+    endedAt: src?.endedAt ? toInputDateTime(src.endedAt) : "",
     direction: src?.direction ?? "buy",
     kind: src?.kind ?? "otc",
     asset: src?.asset ?? "USDT",
@@ -202,6 +207,8 @@ export function buildTxPayload(
     offset: string;
     stablecoins: readonly string[];
     extras: Record<string, unknown> | null;
+    /** Editing a saved row: an emptied date is sent as null so it clears. */
+    editing?: boolean;
   },
 ): Record<string, unknown> {
   const nul = (v: string) => (v.trim() === "" ? null : v.trim());
@@ -210,6 +217,11 @@ export function buildTxPayload(
     return Number.isInteger(n) && n >= 0 ? n : 0;
   };
   const economics: Record<string, unknown> = {};
+  // Left off new rows when empty, so a deal done in one step stores no period.
+  for (const key of ["startedAt", "endedAt"] as const) {
+    if (f[key]) economics[key] = fromInputDateTime(f[key], opts.offset);
+    else if (opts.editing) economics[key] = null;
+  }
   const putLeg = (
     prefix: "provided" | "disbursed",
     asset: string,

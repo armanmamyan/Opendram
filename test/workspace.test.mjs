@@ -4,7 +4,15 @@ import {
   joinLink,
   neonOrigin,
   neonStagingUrl,
+  parseSignInLink,
   parseWorkspaceInvite,
+  projectReference,
+  readSignInLink,
+  sameConnection,
+  signInLink,
+  validProject,
+  validSetupDraft,
+  workspaceHost,
   workspaceOrigin,
 } from "../src/shared/workspace.ts";
 import { isVaultRecord } from "../src/shared/workspace-records.ts";
@@ -17,6 +25,22 @@ const invitation = {
   claim: "b".repeat(64),
   type: "invite",
 };
+
+test("Supabase setup accepts project references and first-party URLs", () => {
+  const id = invitation.project;
+  for (const input of [
+    id,
+    ` https://${id}.supabase.co/ `,
+    `https://supabase.com/dashboard/project/${id}/settings/general`,
+  ])
+    assert.equal(projectReference(input), id);
+  for (const input of [
+    `https://${id}.supabase.co.example.org`,
+    `https://${id}.supabase.co@other.example`,
+    "other",
+  ])
+    assert.equal(validProject(projectReference(input)), false);
+});
 
 test("workspace invitations round-trip and use the selected Supabase project only", () => {
   const link = joinLink(invitation);
@@ -105,4 +129,85 @@ test("Neon invite links target only the workspace function and omit management c
     upload.replace("X-Amz-Signature", "unexpected"),
   ])
     assert.throws(() => neonStagingUrl(value, origin, id), value);
+});
+
+test("setup drafts keep typed details and only a valid activation link", () => {
+  const draft = {
+    provider: "supabase",
+    project: invitation.project,
+    publishableKey: invitation.publishableKey,
+    name: "Desk team",
+    email: "owner@example.com",
+    seatLimit: 3,
+    savedAt: Date.now(),
+  };
+  assert.ok(validSetupDraft(draft));
+  // Half-typed project fields are still worth keeping.
+  assert.ok(validSetupDraft({ ...draft, project: "https://abc" }));
+  assert.ok(validSetupDraft({ ...draft, link: joinLink(invitation) }));
+  assert.equal(validSetupDraft({ ...draft, link: "https://evil.test" }), false);
+  assert.equal(validSetupDraft({ ...draft, seatLimit: Number.NaN }), false);
+  assert.equal(validSetupDraft({ ...draft, name: "x".repeat(121) }), false);
+  assert.equal(validSetupDraft({ ...draft, provider: "other" }), false);
+  assert.equal(validSetupDraft(null), false);
+});
+
+test("sameConnection tolerates a half-typed Neon draft", () => {
+  assert.ok(sameConnection(invitation, { ...invitation, publishableKey: "" }));
+  assert.equal(
+    sameConnection(invitation, {
+      ...invitation,
+      project: "zyxwvutsrqponmlkjihg",
+    }),
+    false,
+  );
+  assert.ok(
+    sameConnection(
+      { provider: "neon", project: "p1", publishableKey: "" },
+      { provider: "neon", project: "p1", publishableKey: "" },
+    ),
+  );
+});
+
+test("sign-in links carry only the workspace address and reject anything else", () => {
+  const supabase = {
+    provider: "supabase",
+    project: "abcdefghijklmnopqrst",
+    publishableKey: "sb_publishable_abcdefgh12345678",
+  };
+  const link = signInLink({
+    ...supabase,
+    name: "Team",
+    email: "owner@example.com",
+    credentials: { access_token: "secret" },
+  });
+  assert.deepEqual(
+    [...new URLSearchParams(new URL(link).hash.slice(1)).keys()],
+    ["project", "key"],
+  );
+  assert.deepEqual(parseSignInLink(` ${link}\n`), supabase);
+  assert.equal(workspaceHost(supabase), "abcdefghijklmnopqrst.supabase.co");
+
+  const neon = {
+    provider: "neon",
+    origin:
+      "https://br-test-123-opendramworkspacev1.compute.c-2.us-east-2.aws.neon.tech",
+    project: "",
+    publishableKey: "",
+  };
+  assert.deepEqual(parseSignInLink(signInLink(neon)), neon);
+
+  for (const value of [
+    "",
+    "not a link",
+    link.replace("opendram:", "https:"),
+    link.replace("/sign-in", "/join"),
+    link.replace("workspace/", "someone@workspace/"),
+    link.replace("sign-in#", "sign-in?x=1#"),
+    link.replace("project=abcdefghijklmnopqrst", "project=evil.example"),
+    link.replace("sb_publishable_", "sb_secret_"),
+    "opendram://workspace/sign-in#provider=neon&origin=https://evil.example",
+  ])
+    assert.equal(readSignInLink(value), null, value);
+  assert.throws(() => parseWorkspaceInvite(link));
 });

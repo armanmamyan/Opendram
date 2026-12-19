@@ -158,6 +158,15 @@ const ENUM_LABELS: Record<Locale, Record<string, string>> = {
     kyc_gap: "KYC gap",
     orphan_wallet: "Orphan wallet",
     manual: "Manual",
+    // Customer deals
+    consultancy: "Consultancy",
+    fixed: "Fixed amount",
+    percent: "Percentage",
+    customer_account: "Customer account",
+    company_account: "Company account",
+    customer_wallet: "Customer wallet",
+    company_wallet: "Company wallet",
+    partial: "Partly settled",
   },
   hy: {
     requested: "Հայցված",
@@ -195,10 +204,10 @@ const ENUM_LABELS: Record<Locale, Record<string, string>> = {
     link_issued: "Հղումն ուղարկված է",
     need_docs: "Պետք են փաստաթղթեր",
     approved: "Հաստատված",
-    overridden: "Շրջանցված",
+    overridden: "Հաստատված բացառության կարգով",
     sumsub: "Sumsub",
     skip: "Առանց KYC",
-    sandbox: "Փորձնական (sandbox)",
+    sandbox: "Փորձնական",
     production: "Աշխատանքային",
     compliance: "Համապատասխանություն",
     operator: "Օպերատոր",
@@ -241,12 +250,12 @@ const ENUM_LABELS: Record<Locale, Record<string, string>> = {
     clear: "Մաքուր",
     hit: "Համընկնում",
     error: "Սխալ",
-    owner: "Տեր",
+    owner: "Սեփականատեր",
     controller: "Վերահսկող",
     beneficiary: "Շահառու",
     assigned: "Նշանակված",
     customer: "Հաճախորդ",
-    counterparty: "Կոնտրագենտ",
+    counterparty: "Մյուս կողմը",
     beneficial_owner: "Իրական շահառու",
     from: "Ուղարկող",
     to: "Ստացող",
@@ -278,7 +287,7 @@ const ENUM_LABELS: Record<Locale, Record<string, string>> = {
     stablecoin: "Ստեյբլքոյն",
     onchain: "Շղթայում",
     internal_ledger: "Ներքին մատյան",
-    casp_desk: "CASP սեղան",
+    casp_desk: "Փոխանակման կետ",
     oracle: "Օրակլ",
     salary: "Աշխատավարձ",
     business: "Բիզնես",
@@ -305,6 +314,15 @@ const ENUM_LABELS: Record<Locale, Record<string, string>> = {
     kyc_gap: "KYC բացթողում",
     orphan_wallet: "Չկցված դրամապանակ",
     manual: "Ձեռքով",
+    // Customer deals
+    consultancy: "Խորհրդատվություն",
+    fixed: "Ֆիքսված գումար",
+    percent: "Տոկոս",
+    customer_account: "Հաճախորդի հաշիվ",
+    company_account: "Ընկերության հաշիվ",
+    customer_wallet: "Դրամապանակ",
+    company_wallet: "Ընկերության դրամապանակ",
+    partial: "Մասնակի հաշվարկված",
   },
   ru: {
     requested: "Запрошен",
@@ -425,7 +443,7 @@ const ENUM_LABELS: Record<Locale, Record<string, string>> = {
     stablecoin: "Стейблкоин",
     onchain: "В сети",
     internal_ledger: "Внутренний учёт",
-    casp_desk: "Стол CASP",
+    casp_desk: "Обменный пункт",
     oracle: "Оракул",
     salary: "Зарплата",
     business: "Бизнес",
@@ -450,11 +468,32 @@ const ENUM_LABELS: Record<Locale, Record<string, string>> = {
     alert: "Сигнал",
     review: "Проверка",
     kyc_gap: "Пробел KYC",
-    orphan_wallet: "Кошелёк-сирота",
+    orphan_wallet: "Кошелёк без клиента",
     manual: "Вручную",
+    // Customer deals
+    consultancy: "Консультация",
+    fixed: "Фиксированная сумма",
+    percent: "Процент",
+    customer_account: "Счёт клиента",
+    company_account: "Счёт компании",
+    customer_wallet: "Кошелёк клиента",
+    company_wallet: "Кошелёк компании",
+    partial: "Частично исполнено",
   },
 };
 
 export function enumLabel(value: string, locale: Locale): string {
   return ENUM_LABELS[locale][value] ?? ENUM_LABELS.en[value] ?? value;
+}
+
+export function packLabel(id: string, locale: Locale): string {
+  const label =
+    id === "AM-2026"
+      ? "settings.pack.am"
+      : id === "GENERIC"
+        ? "settings.pack.generic"
+        : id === "CUSTOM"
+          ? "settings.pack.personal"
+          : null;
+  return label ? (dictionaries[locale][label] ?? id) : id;
 }

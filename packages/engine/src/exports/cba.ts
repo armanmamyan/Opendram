@@ -20,7 +20,7 @@ import type { ExportDataset, ResolvedExportScope } from "./scope.ts";
  * ISO-3 countries, CAIP-2 chains and the locked enums from the spec.
  */
 
-/** §5 kyc_status. Since schema v2 the vault stores the spec enum as-is. */
+/** §5 kyc_status. The vault stores the spec enum as-is. */
 export const KYC_STATUS_TO_CBA: Record<KycStatus, string> = {
   not_started: "not_started",
   link_issued: "link_issued",
@@ -65,6 +65,9 @@ export const TX_DIRECTION_TO_CBA: Record<TxDirection, string> = {
   exchange: "internal",
   adjustment: "internal",
   other: "internal",
+  // No crypto moves on a consultancy row (qty 0, asset = valuation
+  // currency); the fee is in the fee/VAT block, so it is no asset flow.
+  consultancy: "internal",
 };
 
 /** §0.8 chain = CAIP-2 (mainnets; the wallet's network column keeps detail). */
@@ -161,13 +164,13 @@ export function decorateTxCba<
   },
 >(t: T, assets: AssetsConfig): T & CbaTxFields {
   const decimals = assetDecimals(assets, t.asset);
-  const legacyFeeDecimals = t.feeCcy ? assetDecimals(assets, t.feeCcy) : null;
-  const legacyFeeMinor =
-    t.fee && legacyFeeDecimals !== null
-      ? toMinorUnits(t.fee, legacyFeeDecimals)
+  const plainFeeDecimals = t.feeCcy ? assetDecimals(assets, t.feeCcy) : null;
+  const plainFeeMinor =
+    t.fee && plainFeeDecimals !== null
+      ? toMinorUnits(t.fee, plainFeeDecimals)
       : null;
   const feeMinor =
-    t.feeAmountMinor != null ? String(t.feeAmountMinor) : legacyFeeMinor;
+    t.feeAmountMinor != null ? String(t.feeAmountMinor) : plainFeeMinor;
   const feeAsset = t.feeAsset ?? t.feeCcy ?? null;
   return {
     ...t,

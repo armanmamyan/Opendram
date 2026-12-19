@@ -5,7 +5,11 @@ import { ensureDir, removeIfExists, writeAtomic } from "../vault/fs.ts";
 import { stringifyFrontmatter } from "../vault/frontmatter.ts";
 import { appendJsonl } from "../vault/jsonl.ts";
 import type { Vault } from "../vault/vault.ts";
-import { SEED_IDS, buildSeedDesk } from "./desk.ts";
+import { localUserName } from "../schema/index.ts";
+import { saveDraft } from "../vault/transactions.ts";
+import { SEED_IDS, buildSeedDesk, buildSeedDrafts } from "./desk.ts";
+
+const SEED_DRAFT_IDS = [SEED_IDS.draftDealBuy, SEED_IDS.draftDealWalkIn];
 
 /**
  * Everything demo goes under seed/. Removal is `rm -rf seed/` plus tombstones
@@ -83,9 +87,25 @@ export async function installSeed(vault: Vault): Promise<{ installed: true }> {
     c.seed.removable = true;
   });
   await vault.reload();
+
+  // Deal drafts go through the normal draft path (totals computed, files under
+  // transactions/drafts/). One already posted from an earlier install is kept.
+  const localUser = vault.config.localUser;
+  const operator = {
+    id: null,
+    name: localUser ? localUserName(localUser) : "",
+  };
+  let drafts = 0;
+  for (const draft of buildSeedDrafts(vault.timezone, operator)) {
+    if (vault.state.txs.has(draft.id as string)) continue;
+    await saveDraft(vault, draft);
+    drafts++;
+  }
+
   await vault.audit("seed.installed", "vault", vault.config.vaultId, {
     subjects: desk.subjects.length,
     transactions: desk.transactions.length,
+    drafts,
   });
   return { installed: true };
 }
@@ -135,6 +155,13 @@ export async function removeSeed(
       });
       pruned++;
     }
+  }
+
+  // Sample drafts still unposted go too; a posted one is the user's now.
+  for (const id of SEED_DRAFT_IDS) {
+    if (!vault.state.drafts.has(id)) continue;
+    await removeIfExists(vault.paths.txDraft(id));
+    vault.state.drafts.delete(id);
   }
 
   await removeIfExists(vault.paths.seedDir);

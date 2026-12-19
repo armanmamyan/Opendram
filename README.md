@@ -97,22 +97,40 @@ Where and when: `POST <MAIN_VITE_API_URL>/v1/telemetry`, batched every 5 minutes
 
 ## Team workspaces on Supabase
 
-1. Create a dedicated project in your organization's Supabase account. Copy its project reference and publishable key.
-2. Create a short-lived personal access token scoped to that project. It needs access to read and apply migrations, update the project's Auth configuration, and deploy and delete Edge Functions and their secrets. The setup wizard uses the token for this run only. See [Supabase token permissions](https://supabase.com/docs/guides/platform/personal-access-tokens).
-3. In the app, open **Team workspaces** from the vault chooser or **Settings → Team workspaces**. Select **Set up a workspace**, enter the credentials and seat limit, then accept the first owner's invitation.
-4. If you are moving a local vault, import it into the new workspace before you record any changes. To resume an interrupted import, select the same source. Keep the source as a recovery copy.
-5. Create one-time invitations in **Manage workspaces** and share them privately. Each active member and pending invitation takes up a seat.
+1. Create a dedicated Supabase project. In **Connect**, copy its Project URL and **Publishable key** (`sb_publishable_…`). You can also find the key under **Settings → API Keys**. Never paste a secret key (`sb_secret_…`) or a legacy `service_role` key into Open Dram.
+2. Go to [Access Tokens](https://supabase.com/dashboard/account/tokens) and generate a **personal access token (PAT)** for this project only. Set the PAT’s [expiry](https://supabase.com/docs/reference/api/introduction) to cover the setup session. Choose **Read and write** for **Migrations**, **Auth config**, **Project settings**, **Edge Functions** and **Edge function secrets**. Leave other permissions unselected. [Supabase token permissions](https://supabase.com/docs/guides/platform/personal-access-tokens)
+3. Choose **Set up a workspace** on the opening screen, or open **Team workspace** in the sidebar. Enter your email, workspace name and team size. Count yourself and everyone you plan to invite.
+4. Enter the project URL or ID, publishable key and scoped PAT (`sbp_fc…`). Choose **Connect project**. Once connected, revoke the PAT in Supabase and set your workspace password in Open Dram. If you’re moving an existing local vault, import it before anyone edits the shared ledger. Keep the original folder as a backup.
+5. In **Team and invites**, enter a teammate’s email, choose a role and select **Create invite link**. Copy the one-time link and send it privately. Open Dram does not email it. Each pending invitation reserves one seat. To replace a lost link, cancel the pending invitation first.
+
+**Joining a team**. Open the link in Open Dram or choose **Join with a link** and paste it. Set your own password. You don’t need a Supabase account.
+
+**If the password was saved but the workspace didn’t open**, keep the dialog open and select **Try again**. Open Dram reuses the verified session without submitting the password again. During owner setup or recovery, open **Update project setup** if the workspace function needs to be redeployed. Enter a scoped PAT for the same project, apply the update, revoke the PAT, then select **Try again**.
+
+**Returning**. Open the workspace from the start screen or the sidebar switcher. If the session has ended, enter your email and password. Signing out ends the session and keeps the workspace on the device. **Forget this workspace**, on the sign-in screen, removes it.
+
+**Forgot password**. Choose **Forgot password?** and **Send reset email**. Open Dram then shows **Check your email**. If the email has a code, type it there. If it has a link, open it on the same computer, or paste the link into that screen if the app doesn’t open. Either works for one hour. You can request another email after 60 seconds. Use the latest one. Choose and confirm a new password, then select **Update password and sign in** to open the workspace.
+
+**Reset emails**. They contain a link unless an owner turns on codes. Supabase’s built-in mailer [only reaches members of the Supabase organization](https://supabase.com/docs/guides/auth/auth-smtp) and has a low hourly limit, so set up custom SMTP in the project for reset emails to reach the whole team. Once SMTP is set up, an owner can open **Password reset emails** on the team page, choose **Email a code** and enter a scoped PAT with **Read and write** for **Auth config** and **Project settings**. Open Dram replaces the project’s recovery email subject and template, so save a customized template first. **Email a link** restores Supabase’s standard reset email.
+
+**Without email**. A member asks an owner for a recovery link, created on the team page, and opens it with **I have a recovery link**. An owner who is locked out chooses **Recover owner access** on the same screen and needs a scoped PAT.
+
+**On another device**. Choose **Copy sign-in link** on the team page and open or paste the link on the new device. Check the address it shows, then enter your own email and password. The link is needed once per device. It holds the project address and publishable key, with no password or token, so it can be reused. Without a link, choose **Enter connection details manually**. Never send a teammate the setup token.
 
 Workspace records, accounts and attachments live in the selected Supabase project. The project administrator controls billing and infrastructure access. Owners can export a backup with records and attachment bytes, import it into an empty replacement project and re-invite members. In the replacement project's workspace, enter the Sumsub credentials again.
 
-The installer bundles the migrations and function sources. **Update project setup** applies missing migrations and redeploys the workspace function with a fresh project-scoped token. Try a disposable project before you rely on a workspace for production records.
+**Setup and maintenance** use the Supabase Management API. Open Dram checks the scoped PAT format, sends it only to the Management API and never saves it. Supabase enforces the project and permission scopes. Revoke the PAT after setup or if you abandon setup. **Recover owner access** needs the same permissions. **Update project setup** applies missing migrations, updates Auth settings and redeploys the workspace function. It needs the same permissions except **Edge function secrets**.
+
+Open Dram generates its own secret for setup and recovery. The setup function rejects it after five minutes, even if cleanup fails. This timeout does not revoke the PAT or expire a [project API key](https://supabase.com/docs/guides/getting-started/api-keys). For normal use the desktop sends the publishable key and each member’s Supabase Auth session JWT. Neither custom JWT signing keys nor direct database credentials are needed.
+
+Try a disposable project before you rely on a workspace for production records.
 
 ## Team workspaces on Neon (pilot)
 
 Start with `MAIN_VITE_NEON_PILOT=true yarn dev` to show the Neon setup option. Pilot packages need the same variable at build time.
 
 1. Create a dedicated Neon project in a region that supports Functions and Object Storage. Copy the project ID and create a project-scoped API key. See [Neon API keys](https://neon.com/docs/manage/api-keys).
-2. Open **Team workspaces → Set up a workspace**, select **Neon**, and enter the project ID, key, owner email and seat limit. Review the default branch and database in the confirmation dialog.
+2. Choose **Set up a workspace**, enter the owner email, workspace name and team size, then select **Neon** and enter the project ID and key. Review the default branch and database in the confirmation dialog.
 3. Set the owner password using the link the wizard opens. Share invitation and recovery links privately. Each link expires after one hour and works once.
 4. To redeploy or recover owner access, open **Update project setup** or **Recover owner access** and provide a project-scoped key again.
 

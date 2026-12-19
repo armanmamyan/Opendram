@@ -6,19 +6,19 @@ import { call } from "../lib/casp";
 import { useApp, useOp } from "../lib/store";
 import { Link, useRouter } from "../lib/router";
 import { EmptyState, useLocale } from "../components/bits";
+import { dictionaries } from "../i18n";
+import { inTab } from "./Orders/queue";
 import { fmtDateTime } from "../lib/format";
 
 export function Dashboard() {
   const { t } = useI18n();
   const locale = useLocale();
-  const { vault, naming } = useApp();
+  const labels = dictionaries[locale];
+  const { vault, naming, workspace } = useApp();
   const { navigate } = useRouter();
   const { data } = useOp(() => call("dashboard.stats"), []);
   const { data: rates } = useOp(() => call("rates.today"), []);
-  const { data: openOrders } = useOp(
-    () => call("order.list", { status: "open" }),
-    [],
-  );
+  const { data: openOrders } = useOp(() => call("order.queue", {}), []);
 
   const tiles: {
     label: string;
@@ -45,7 +45,7 @@ export function Dashboard() {
     {
       label: t("dashboard.unlinkedWallets"),
       value: data?.unlinkedWallets,
-      to: "/wallets?unlinked=1",
+      to: "/wallets?owner=unassigned",
       warn: (data?.unlinkedWallets ?? 0) > 0,
     },
     {
@@ -56,7 +56,8 @@ export function Dashboard() {
     { label: t("dashboard.openCases"), value: data?.openCases, to: "/cases" },
     {
       label: t("dashboard.openOrders"),
-      value: openOrders?.length,
+      value: openOrders?.rows.filter((o) => inTab(o, "active", openOrders.me))
+        .length,
       to: "/orders",
     },
   ];
@@ -65,7 +66,16 @@ export function Dashboard() {
     <div className="mx-auto max-w-5xl p-6">
       <PageHeader
         title={t("dashboard.title")}
-        description={t("desktop.overviewHint")}
+        description={
+          workspace?.offline
+            ? t("workspace.reconnecting")
+            : workspace
+              ? t("workspace.connected", {
+                  name: workspace.profile.name,
+                  role: t(`workspace.role.${workspace.profile.role}`),
+                })
+              : t("desktop.overviewHint")
+        }
         actions={
           <>
             <Button
@@ -103,7 +113,11 @@ export function Dashboard() {
             variant="outline"
             onClick={() => navigate("/rates")}
           >
-            {t("rates.enter")}
+            {t(
+              !workspace || workspace.profile.role === "owner"
+                ? "rates.enter"
+                : "rates.title",
+            )}
           </Button>
         </div>
       ) : null}
@@ -118,7 +132,7 @@ export function Dashboard() {
               {tile.label}
             </p>
             <p
-              className={`num mt-1 text-2xl font-semibold ${tile.warn ? "text-warning-foreground" : ""}`}
+              className={`num mt-1 text-2xl font-semibold ${tile.warn ? "text-warning-text" : ""}`}
             >
               {tile.value ?? "–"}
             </p>
@@ -139,9 +153,13 @@ export function Dashboard() {
                 <span className="text-muted-foreground num w-40 shrink-0 text-xs">
                   {fmtDateTime(e.at, locale)}
                 </span>
-                <span className="mono text-xs">{e.action}</span>
+                <span>
+                  {labels[`activity.${e.action}`] ??
+                    labels[`kyc.event.${e.action}`] ??
+                    t("activity.changed")}
+                </span>
                 <span className="text-muted-foreground truncate text-xs">
-                  {e.entityType} {e.entityId.slice(0, 12)}…
+                  {e.entityId}
                 </span>
               </li>
             ))}

@@ -13,5 +13,11 @@ export interface RouterValue {
     opts?: { replace?: boolean },
   ) => void;
   back: () => void;
+  forward: () => void;
+  /** False at the first page of the open vault, so Back never leaves it. */
+  canBack: boolean;
+  canForward: boolean;
+  /** Start a fresh history boundary (call when the vault or workspace changes). */
+  resetHistory: () => void;
   registerGuard: (guard: () => boolean) => () => void;
 }

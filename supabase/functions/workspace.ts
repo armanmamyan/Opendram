@@ -13,7 +13,7 @@ import {
   uuid,
 } from "./runtime.ts";
 
-import { initializeLedger } from "./ledger.ts";
+import { initializeLedger, readOnlyRequest } from "./ledger.ts";
 import {
   workspaceAction,
   type WorkspaceServices,
@@ -40,7 +40,7 @@ const services: WorkspaceServices = {
 serve(async (request, body) => {
   const user = await authUser(request);
   return db.begin(async (sql) => {
-    const workspace = await lockWorkspace(sql);
+    const workspace = await lockWorkspace(sql, readOnlyRequest(body));
     if (body.action === "claim") {
       const id = uuid(body.id);
       const claim = typeof body.claim === "string" ? body.claim : "";

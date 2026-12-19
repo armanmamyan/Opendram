@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useI18n } from "@apollo/kit";
 import type { KytEntry } from "@apollo/engine/schema";
 import { Button } from "@/components/ui/button";
-import { Pencil, Plus, ShieldAlert, Undo2 } from "lucide-react";
+import { LoaderCircle, Pencil, Plus, ShieldAlert, Undo2 } from "lucide-react";
 import {
   DataTable,
   EmptyState,
@@ -155,7 +155,14 @@ export function RiskFactors({
                   disabled={checking}
                   onClick={() => void checkSumsub()}
                 >
-                  <ShieldAlert aria-hidden />
+                  {checking ? (
+                    <LoaderCircle
+                      aria-hidden
+                      className="motion-safe:animate-spin"
+                    />
+                  ) : (
+                    <ShieldAlert aria-hidden />
+                  )}
                   {view?.lastSumsubAt ? t("kyt.sumsubAgain") : t("kyt.sumsub")}
                 </Button>
               ) : null}

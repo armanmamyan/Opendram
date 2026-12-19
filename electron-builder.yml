@@ -1,5 +1,5 @@
 # Keep the installed application identity stable for upgrades.
-appId: am.apollo.regtech
+appId: io.opendram.desktop
 productName: Open Dram
 copyright: Copyright © 2026 Arman Mamyan
 directories:
@@ -25,7 +25,6 @@ protocols:
   - name: Open Dram
     schemes:
       - opendram
-      - regtech # Legacy sign-in and vault links.
 mac:
   icon: icon.icns
   category: public.app-category.finance

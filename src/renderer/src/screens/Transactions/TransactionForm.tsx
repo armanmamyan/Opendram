@@ -6,7 +6,6 @@ import {
   SuggestionInput,
 } from "../../components/controls";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { toast } from "sonner";
 import { useI18n } from "@apollo/kit";
 import { PageHeader } from "../../components/PageHeader";
 import {
@@ -23,7 +22,8 @@ import type {
 import type { EngineFailure } from "@apollo/engine/protocol";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
-import { call, errorText, failureMessage } from "../../lib/casp";
+import { SelectGroup, SelectLabel } from "@/components/ui/select";
+import { call, failureMessage } from "../../lib/casp";
 import { useApp, useOp } from "../../lib/store";
 import { useRouter, useNavigationGuard } from "../../lib/router";
 import { listHref } from "../../lib/workspace-href";
@@ -81,10 +81,16 @@ export function TransactionForm({
   );
   const { data: wallets } = useOp(() => call("wallet.list", {}), []);
   // Opened from a client order: pre-fill, then link the posted row back.
-  const orderId = adjustOf || draftId ? null : route.query.get("order");
+  const orderId = adjustOf
+    ? null
+    : draftId
+      ? draft?.orderId
+      : route.query.get("order");
   const orderRole =
-    route.query.get("orderRole") === "sourcing" ? "sourcing" : "fulfil";
-  const { data: order } = useOp(
+    (draftId ? draft?.orderRole : route.query.get("orderRole")) === "sourcing"
+      ? "sourcing"
+      : "fulfil";
+  const { data: order, error: orderError } = useOp(
     async () => (orderId ? call("order.get", { id: orderId }) : null),
     [orderId],
   );
@@ -149,6 +155,7 @@ export function TransactionForm({
     if (isMoreDetailField(failure?.field)) setMoreOpen(true);
   }, [failure]);
 
+  if (orderError) return <ErrorBanner message={orderError} />;
   if (!f)
     return (
       <div className="text-muted-foreground p-6 text-sm">
@@ -187,12 +194,14 @@ export function TransactionForm({
     const keepExtras =
       Object.keys(mergedExtras).length > 0 ||
       Object.keys(storedExtras).length > 0;
-    return buildTxPayload(f!, {
+    const tx = buildTxPayload(f!, {
       draftId,
       offset,
       stablecoins,
       extras: keepExtras ? mergedExtras : null,
+      editing: Boolean(draftId || adjustOf),
     });
+    return orderId ? { ...tx, orderId, orderRole } : tx;
   }
 
   async function run(action: "draft" | "post" | "adjust") {
@@ -224,22 +233,6 @@ export function TransactionForm({
         allowNavigation();
         setDirty(false);
         if (order) {
-          try {
-            if (orderRole === "sourcing")
-              await call("order.linkSourcing", {
-                id: order.meta.id,
-                txId: row.id,
-              });
-            else
-              await call("order.transition", {
-                id: order.meta.id,
-                status: "fulfilled",
-                fulfilmentTxId: row.id,
-              });
-          } catch (err) {
-            const f = failureOf(err);
-            toast.error(errorText(err, locale));
-          }
           navigate(`/orders/${order.meta.id}`);
           return;
         }
@@ -261,6 +254,37 @@ export function TransactionForm({
     primary !== undefined &&
     primary.kycStatus !== "approved";
   const walletOptions = wallets ?? [];
+  // Grouped so the customer's wallets and the organization's never blur.
+  const counterparty = subjectOptions.find(
+    (s) => s.id === f.counterpartySubjectId,
+  );
+  const ownedBy = (id: string | undefined) =>
+    id ? walletOptions.filter((w) => w.subjectIds.includes(id)) : [];
+  const taken = new Set<string>();
+  const take = (items: WalletListItem[]) =>
+    items.filter((w) => !taken.has(w.id) && Boolean(taken.add(w.id)));
+  const walletGroups = [
+    {
+      key: "primary",
+      label: primary?.displayName ?? "",
+      items: take(ownedBy(primary?.id)),
+    },
+    {
+      key: "counterparty",
+      label: counterparty?.displayName ?? "",
+      items: take(ownedBy(counterparty?.id)),
+    },
+    {
+      key: "organization",
+      label: t("wallets.owner.organization"),
+      items: take(walletOptions.filter((w) => w.organization)),
+    },
+    {
+      key: "other",
+      label: t("tx.form.walletsOther"),
+      items: take(walletOptions),
+    },
+  ].filter((group) => group.items.length > 0);
   const pickSubject = (
     k: "primarySubjectId" | "counterpartySubjectId",
     label: string,
@@ -313,11 +337,18 @@ export function TransactionForm({
         className="border-input bg-background mono h-8 w-full rounded-md border px-2 text-sm"
       >
         <SelectOption value="">{t("tx.form.none")}</SelectOption>
-        {walletOptions.map((w: WalletListItem) => (
-          <SelectOption key={w.id} value={w.id}>
-            #{w.localNo} · {w.label || w.address.slice(0, 18)} ·{" "}
-            {enumLabel(w.chain, locale)}
-          </SelectOption>
+        {walletGroups.map((group) => (
+          <SelectGroup key={group.key}>
+            <SelectLabel className="text-muted-foreground px-3 pt-2 pb-1 text-xs font-medium">
+              {group.label}
+            </SelectLabel>
+            {group.items.map((w: WalletListItem) => (
+              <SelectOption key={w.id} value={w.id}>
+                #{w.localNo} · {w.label || w.address.slice(0, 18)} ·{" "}
+                {enumLabel(w.chain, locale)}
+              </SelectOption>
+            ))}
+          </SelectGroup>
         ))}
       </SelectField>
     </Field>
@@ -408,6 +439,42 @@ export function TransactionForm({
               onChange={(e) => set("bookedAt", e.target.value)}
               className="num h-8"
               required
+            />
+          </Field>
+          <Field
+            label={t("tx.form.startedAt")}
+            htmlFor="tf-startedAt"
+            className="col-span-2"
+            hint={t("tx.form.periodHint")}
+            error={errFor("startedAt")}
+          >
+            <Input
+              id="tf-startedAt"
+              type="datetime-local"
+              value={f.startedAt}
+              max={f.endedAt || undefined}
+              onChange={(e) => set("startedAt", e.target.value)}
+              className="num h-8"
+            />
+          </Field>
+          <Field
+            label={t("tx.form.endedAt")}
+            htmlFor="tf-endedAt"
+            className="col-span-2"
+            error={
+              errFor("endedAt") ??
+              (f.startedAt && f.endedAt && f.endedAt < f.startedAt
+                ? t("tx.form.periodOrder")
+                : null)
+            }
+          >
+            <Input
+              id="tf-endedAt"
+              type="datetime-local"
+              value={f.endedAt}
+              min={f.startedAt || undefined}
+              onChange={(e) => set("endedAt", e.target.value)}
+              className="num h-8"
             />
           </Field>
           <Field label={t("tx.form.direction")} htmlFor="tf-direction">

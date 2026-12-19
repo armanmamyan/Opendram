@@ -52,6 +52,10 @@ export default defineConfig({
         replacement: path.join(engineSrc, "schema/index.ts"),
       },
       {
+        find: /^@apollo\/engine\/deal$/,
+        replacement: path.join(engineSrc, "deal/index.ts"),
+      },
+      {
         find: /^@apollo\/engine\/protocol$/,
         replacement: path.join(engineSrc, "protocol/index.ts"),
       },

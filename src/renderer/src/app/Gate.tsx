@@ -21,10 +21,21 @@ export function Gate() {
     clearDeepLink,
     openVault,
   } = useApp();
-  const { navigate, route } = useRouter();
+  const { navigate, route, resetHistory } = useRouter();
   const { t, locale } = useI18n();
   const startTour = useTour();
   const tourStarted = useRef(false);
+  const sessionKey = vault
+    ? `${workspace?.project ?? "local"}:${workspace?.profile.email ?? ""}:${vault.vaultId}`
+    : null;
+  const lastSession = useRef(sessionKey);
+
+  // Back/forward must not cross into the previous vault or the start screen.
+  useEffect(() => {
+    if (lastSession.current === sessionKey) return;
+    lastSession.current = sessionKey;
+    resetHistory();
+  }, [sessionKey, resetHistory]);
 
   useEffect(() => {
     if (engineCrashed) toast.error(t("engine.crashed"));
@@ -36,7 +47,7 @@ export function Gate() {
     void openVault(pendingDeepLink)
       .then(() => {
         toast.success(t("deeplink.opened"));
-        navigate("/");
+        navigate("/", { replace: true });
       })
       .catch((e: unknown) => toast.error(errorText(e, locale)));
   }, [pendingDeepLink, clearDeepLink, openVault, navigate, t, locale]);
@@ -85,9 +96,7 @@ export function Gate() {
   return (
     <>
       <WorkspaceDialog />
-      <Shell
-        key={`${workspace?.project ?? "local"}:${workspace?.profile.email ?? ""}:${vault.vaultId}`}
-      >
+      <Shell key={sessionKey}>
         <Screen />
       </Shell>
     </>

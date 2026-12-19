@@ -13,11 +13,13 @@ export interface WorkspaceRow {
 }
 
 export class RequestError extends Error {
-  constructor(
-    readonly status: number,
-    readonly code: string,
-  ) {
+  readonly status: number;
+  readonly code: string;
+
+  constructor(status: number, code: string) {
     super(code);
+    this.status = status;
+    this.code = code;
   }
 }
 
@@ -87,10 +89,10 @@ export async function audit(
   await sql`insert into opendram.activity (action, actor, target) values (${action}, ${actor}, ${target})`;
 }
 
-export async function lockWorkspace(sql: Sql) {
+export async function lockWorkspace(sql: Sql, readOnly = false) {
   const [workspace] = await sql<
     WorkspaceRow[]
-  >`select id, name, seat_limit, revision::text, initialized from opendram.workspace for update`;
+  >`select id, name, seat_limit, revision::text, initialized from opendram.workspace ${readOnly ? sql`for share` : sql`for update`}`;
   if (!workspace) fail(409, "WORKSPACE_SETUP_REQUIRED");
   return workspace;
 }
@@ -128,6 +130,8 @@ export async function respond(
 export function errorResponse(error: unknown) {
   const status = error instanceof RequestError ? error.status : 500;
   const code = error instanceof RequestError ? error.code : "WORKSPACE_ERROR";
+  if (status === 409 || status >= 500)
+    console.warn("Workspace request failed", { status, code });
   return Response.json(
     { ok: false, code },
     {

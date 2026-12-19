@@ -17,6 +17,7 @@ import {
   riskAssessmentSchema,
   riskFormSchema,
   orderSchema,
+  txEventSchema,
   DEFAULT_KYC_CONFIG,
   type Applicant,
   type AssetsConfig,
@@ -36,6 +37,7 @@ import {
   type SubjectWalletLink,
   type Transaction,
   type TransactionDraft,
+  type TxEvent,
   type VaultConfig,
   type WalletRecord,
   type WalletTxLink,
@@ -89,6 +91,13 @@ export interface LedgerState {
   kytChainHead: string;
   kytChainOk: boolean;
   kytChainBreakAt: string | null;
+  /** transactions/events.jsonl in append order. */
+  txEvents: TxEvent[];
+  /** Same rows grouped by txId, append order kept. */
+  txEventsByTx: Map<string, TxEvent[]>;
+  txEventsChainHead: string;
+  txEventsChainOk: boolean;
+  txEventsChainBreakAt: string | null;
   /** config/risk-forms/*.yaml (built-in defaults are merged on read). */
   riskForms: Map<string, RiskForm>;
   riskAssessments: RiskAssessment[];
@@ -134,6 +143,11 @@ export async function loadState(
     kytChainHead: GENESIS_HASH,
     kytChainOk: true,
     kytChainBreakAt: null,
+    txEvents: [],
+    txEventsByTx: new Map(),
+    txEventsChainHead: GENESIS_HASH,
+    txEventsChainOk: true,
+    txEventsChainBreakAt: null,
     riskForms: new Map(),
     riskAssessments: [],
     riskChainHead: GENESIS_HASH,
@@ -156,6 +170,7 @@ export async function loadState(
   await loadDrafts(paths, state);
   await loadRates(paths, state);
   await loadKyt(paths, state);
+  await loadTxEvents(paths, state);
   await loadRisk(paths, state);
   await loadLinks(
     paths.subjectWalletsJsonl,
@@ -282,6 +297,28 @@ async function loadKyt(paths: VaultPaths, state: LedgerState): Promise<void> {
   state.kytChainOk = chain.ok;
   state.kytChainBreakAt = chain.breakAt;
   state.kytChainHead = state.kyt.at(-1)?.hash ?? GENESIS_HASH;
+}
+
+async function loadTxEvents(
+  paths: VaultPaths,
+  state: LedgerState,
+): Promise<void> {
+  for (const raw of await readJsonl(paths.txEventsJsonl)) {
+    const parsed = txEventSchema.safeParse(raw);
+    if (!parsed.success)
+      throw new EngineError("VAULT_CORRUPT", {
+        detail: `transactions/events.jsonl: ${parsed.error.issues[0]?.path.join(".")} ${parsed.error.issues[0]?.message}`,
+      });
+    const ev = parsed.data;
+    state.txEvents.push(ev);
+    const list = state.txEventsByTx.get(ev.txId) ?? [];
+    list.push(ev);
+    state.txEventsByTx.set(ev.txId, list);
+  }
+  const chain = verifyRows(state.txEvents);
+  state.txEventsChainOk = chain.ok;
+  state.txEventsChainBreakAt = chain.breakAt;
+  state.txEventsChainHead = state.txEvents.at(-1)?.hash ?? GENESIS_HASH;
 }
 
 async function loadRisk(paths: VaultPaths, state: LedgerState): Promise<void> {

@@ -57,7 +57,7 @@ export function WalletDetail({ id }: { id: string }) {
   );
   const [attach, setAttach] = useState<AttachMode | null>(null);
   const [edit, setEdit] = useState(false);
-  const tab = route.query.get("tab") ?? "subjects";
+  const requestedTab = route.query.get("tab");
   if (error)
     return (
       <div className="p-6">
@@ -71,13 +71,24 @@ export function WalletDetail({ id }: { id: string }) {
       </div>
     );
   const w = data.wallet;
+  // An organization wallet has no customers to list.
+  const tab =
+    w.organization || requestedTab === "transactions"
+      ? "transactions"
+      : "subjects";
   return (
     <div className="p-6">
       <PageHeader
         title={w.label || enumLabel(w.chain, locale)}
-        description={`#${w.localNo} · ${enumLabel(w.chain, locale)} · ${w.network}`}
+        description={`#${w.localNo} · ${enumLabel(w.chain, locale)} · ${enumLabel(w.network, locale)}`}
         actions={
           <>
+            <span
+              className="desktop-status"
+              data-tone={w.owner === "unassigned" ? "caution" : "neutral"}
+            >
+              {t(`wallets.owner.${w.owner}.one`)}
+            </span>
             <Pill kind="risk" value={w.risk} />
             <Pill kind="screening" value={w.screening.result} />
             {!w.seed ? (
@@ -101,12 +112,14 @@ export function WalletDetail({ id }: { id: string }) {
         onValueChange={(v) => setQuery({ tab: v }, { replace: true })}
       >
         <TabsList>
-          <TabsTrigger value="subjects">
-            {t("wallets.tab.subjects")}{" "}
-            <span className="num text-muted-foreground ml-1">
-              {data.subjects.length}
-            </span>
-          </TabsTrigger>
+          {w.organization ? null : (
+            <TabsTrigger value="subjects">
+              {t("wallets.tab.subjects")}{" "}
+              <span className="num text-muted-foreground ml-1">
+                {data.subjects.length}
+              </span>
+            </TabsTrigger>
+          )}
           <TabsTrigger value="transactions">
             {t("subjects.tab.transactions")}{" "}
             <span className="num text-muted-foreground ml-1">
@@ -150,7 +163,7 @@ export function WalletDetail({ id }: { id: string }) {
                     {enumLabel(s.link.role, locale)}
                   </span>
                   {s.link.shared ? (
-                    <span className="text-warning-foreground text-xs">
+                    <span className="text-warning-text text-xs">
                       {t("wallets.shared")}
                     </span>
                   ) : null}
@@ -176,14 +189,30 @@ export function WalletDetail({ id }: { id: string }) {
             <EmptyState
               title={t("wallets.subjects.empty")}
               action={
-                <Button
-                  size="sm"
-                  onClick={() =>
-                    setAttach({ kind: "subjectToWallet", walletId: id })
-                  }
-                >
-                  {t("wallets.subjects.attach")}
-                </Button>
+                <div className="flex flex-wrap justify-center gap-2">
+                  <Button
+                    size="sm"
+                    onClick={() =>
+                      setAttach({ kind: "subjectToWallet", walletId: id })
+                    }
+                  >
+                    {t("wallets.subjects.attach")}
+                  </Button>
+                  {!w.seed ? (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() =>
+                        void call("wallet.upsert", {
+                          wallet: { ...w, organization: true },
+                          expectedRevision: w.rev,
+                        }).then(reload)
+                      }
+                    >
+                      {t("wallets.markOrganization")}
+                    </Button>
+                  ) : null}
+                </div>
               }
             />
           )}
@@ -263,6 +292,7 @@ export function WalletDetail({ id }: { id: string }) {
         open={edit}
         onOpenChange={setEdit}
         existing={w}
+        linkedCount={data.subjects.length}
         onSaved={reload}
       />
     </div>

@@ -13,6 +13,7 @@
       "@apollo/protocol": ["./packages/protocol/src/index.ts"],
       "@apollo/engine": ["./packages/engine/src/index.ts"],
       "@apollo/engine/schema": ["./packages/engine/src/schema/index.ts"],
+      "@apollo/engine/deal": ["./packages/engine/src/deal/index.ts"],
       "@apollo/engine/protocol": ["./packages/engine/src/protocol/index.ts"],
       "@renderer/*": ["./src/renderer/*"]
     }

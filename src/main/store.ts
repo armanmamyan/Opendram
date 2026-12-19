@@ -106,11 +106,15 @@ export function recents() {
     touch(entry: RecentVault): RecentVault[] {
       const items = store.get().items.filter((r) => r.path !== entry.path);
       const previous = store.get().items.find((r) => r.path === entry.path);
-      items.unshift({ ...entry, archived: previous?.archived });
+      items.unshift({
+        ...entry,
+        archived: previous?.archived,
+        workspace: previous?.workspace,
+      });
       store.set({ items: items.slice(0, 10) });
       return this.list();
     },
-    archive(p: string): void {
+    archive(p: string, workspace?: RecentVault["workspace"]): void {
       const items = store.get().items.filter((item) => item.path !== p);
       const previous = store.get().items.find((item) => item.path === p);
       items.unshift({
@@ -118,6 +122,7 @@ export function recents() {
         displayName: previous?.displayName ?? path.basename(p),
         lastOpenedAt: new Date().toISOString(),
         archived: true,
+        workspace: workspace ?? previous?.workspace,
       });
       store.set({ items: items.slice(0, 10) });
     },

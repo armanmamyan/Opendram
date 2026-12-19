@@ -1,8 +1,8 @@
 import { useEffect } from "react";
-import { useI18n, type Locale } from "@apollo/kit";
+import { useI18n } from "@apollo/kit";
 import { useApp } from "../lib/store";
 
-/** Applies OS/override theme and vault locale to the document. */
+/** Applies OS/override theme and device language to the document. */
 export function ThemeSync() {
   const { settings, vault } = useApp();
   const { setLocale, locale } = useI18n();
@@ -19,8 +19,7 @@ export function ThemeSync() {
     return () => mq.removeEventListener("change", apply);
   }, [settings?.theme]);
   useEffect(() => {
-    const want = (vault?.locale ?? settings?.locale) as
-      Locale | null | undefined;
+    const want = settings?.locale ?? vault?.locale;
     if (want && want !== locale) setLocale(want);
   }, [vault?.locale, settings?.locale, locale, setLocale]);
   return null;

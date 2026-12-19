@@ -79,7 +79,12 @@ export function AttachModal({
         const r = await invoke("subject.list", { query: q, limit: 30 });
         if (!cancelled && r.ok) setSubjects(r.data);
       } else {
-        const r = await invoke("wallet.list", { query: q, limit: 30 });
+        // An organization wallet cannot be attached to a customer.
+        const r = await invoke("wallet.list", {
+          query: q,
+          limit: 30,
+          excludeOrganization: mode.kind === "walletToSubject",
+        });
         if (!cancelled && r.ok) setWallets(r.data);
       }
     })();

@@ -2,6 +2,7 @@ import { useCallback } from "react";
 import { driver, type DriveStep, type Driver } from "driver.js";
 import { useI18n } from "@apollo/kit";
 import { SEED_IDS } from "@apollo/engine/schema";
+import { useApp } from "../lib/store";
 import { call } from "../lib/casp";
 import { useRouter } from "../lib/router";
 
@@ -24,11 +25,12 @@ interface KycStep {
  */
 export function useKycTour() {
   const { t, locale } = useI18n();
+  const { workspace } = useApp();
   const { navigate } = useRouter();
 
   return useCallback(
     (opts: { seedInstalled: boolean; returnTo?: string }) => {
-      const plan: KycStep[] = [
+      const allSteps: KycStep[] = [
         {
           el: '[data-tour="kyc-sumsub"]',
           route: "/settings?section=sumsub",
@@ -52,11 +54,16 @@ export function useKycTour() {
               route: `/subjects/${SEED_IDS.personA}`,
               n: 6,
             }
-          : { el: '[data-tour="subject-kyc"]', route: "/subjects", n: 6 },
+          : { el: '[data-tour="new-user-button"]', route: "/subjects", n: 6 },
         { el: '[data-tour="tx-kyc-gate"]', route: "/transactions/new", n: 7 },
         { el: null, n: 8 },
       ];
 
+      const plan = allSteps.filter(({ n }) => {
+        if (n === 3) return !workspace;
+        if (n < 3) return !workspace || workspace.profile.role === "owner";
+        return true;
+      });
       const settle = async (s: KycStep | undefined) => {
         if (!s?.route) return;
         navigate(s.route);
@@ -122,6 +129,6 @@ export function useKycTour() {
       });
       void settle(plan[0]).then(() => d.drive());
     },
-    [t, locale, navigate],
+    [t, locale, navigate, workspace],
   );
 }

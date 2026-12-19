@@ -1,6 +1,7 @@
 import { PROTOCOL_VERSION, SCHEMA_VERSION } from "../schema/enums.ts";
 import {
   exportDossierPdf,
+  exportInstructionPdf,
   exportMarkdown,
   exportPdf,
   exportXlsx,
@@ -41,6 +42,7 @@ import {
   voidTransaction,
 } from "../vault/transactions.ts";
 import {
+  assignOrder,
   createOrder,
   getOrder,
   linkSourcingTx,
@@ -48,6 +50,13 @@ import {
   transitionOrder,
   updateOrder,
 } from "../vault/orders.ts";
+import {
+  listTxEvents,
+  recordTxDocumentExport,
+  setTxSignature,
+  updateTxSettlement,
+  verifyTxEventsChain,
+} from "../vault/tx-events.ts";
 import {
   kytSubmitPayload,
   kytSummary,
@@ -226,6 +235,10 @@ export class Engine {
       case "vault.recent":
         return r(this.options.recents ? await this.options.recents.list() : []);
 
+      case "vault.localUser.set":
+        return r(
+          await this.need().setLocalUser(p as OpPayload<"vault.localUser.set">),
+        );
       case "org.update":
         return r(await this.need().updateOrg(p as OpPayload<"org.update">));
       case "naming.get":
@@ -359,6 +372,18 @@ export class Engine {
         return r(await adjustTransaction(this.need(), p));
       case "tx.chain.verify":
         return r(verifyChain(this.need()));
+      case "tx.signature.set":
+        return r(await setTxSignature(this.need(), p));
+      case "tx.settlement.update":
+        return r(await updateTxSettlement(this.need(), p));
+      case "tx.document.exported":
+        return r(await recordTxDocumentExport(this.need(), p));
+      case "tx.events.list":
+        return r(
+          listTxEvents(this.need(), (p as OpPayload<"tx.events.list">).txId),
+        );
+      case "tx.events.chain.verify":
+        return r(verifyTxEventsChain(this.need()));
 
       case "kyt.list":
         return r(listKyt(this.need(), (p as OpPayload<"kyt.list">).txId));
@@ -430,6 +455,17 @@ export class Engine {
       case "rates.remove":
         return r(await removeRate(this.need(), p as OpPayload<"rates.remove">));
 
+      case "order.queue": {
+        const vault = this.need();
+        const subjectId = (p as OpPayload<"order.queue">)?.subjectId;
+        return r({
+          rows: listOrders(vault, { subjectId }, true),
+          operators: [{ id: vault.actor, name: vault.actor }],
+          me: vault.actor,
+        });
+      }
+      case "order.assign":
+        return r(await assignOrder(this.need(), p));
       case "order.list":
         return r(
           listOrders(
@@ -502,6 +538,8 @@ export class Engine {
 
       case "export.dossierPdf":
         return r(await exportDossierPdf(this.need(), p));
+      case "export.instructionPdf":
+        return r(await exportInstructionPdf(this.need(), p));
 
       case "seed.install":
         return r(await installSeed(this.need()));

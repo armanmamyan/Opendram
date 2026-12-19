@@ -16,12 +16,30 @@ export interface WalletListItem extends Wallet {
   subjectCount: number;
   txCount: number;
   subjectNames: string[];
+  subjectIds: string[];
+  owner: WalletOwner;
+}
+
+/**
+ * Whose wallet it is. The organization flag wins; otherwise a wallet tied to
+ * at least one customer is a customer wallet, and the rest have no owner yet.
+ */
+export type WalletOwner = "organization" | "customer" | "unassigned";
+
+export function walletOwner(
+  wallet: Pick<Wallet, "organization">,
+  subjectCount: number,
+): WalletOwner {
+  if (wallet.organization) return "organization";
+  return subjectCount > 0 ? "customer" : "unassigned";
 }
 
 export interface WalletListQuery {
   query?: string;
   chain?: Wallet["chain"];
-  unlinkedOnly?: boolean;
+  owner?: WalletOwner;
+  /** Leave the organization's own wallets out (customer pickers). */
+  excludeOrganization?: boolean;
   limit?: number;
 }
 
@@ -32,10 +50,14 @@ export function decorateWallet(
   const s = vault.state;
   const id = rec.meta.id;
   const subjectNames: string[] = [];
+  const subjectIds: string[] = [];
   for (const l of s.subjectWallets.values()) {
     if (l.walletId !== id) continue;
     const subj = s.subjects.get(l.subjectId);
-    if (subj && !subj.meta.deletedAt) subjectNames.push(subj.meta.displayName);
+    if (subj && !subj.meta.deletedAt) {
+      subjectNames.push(subj.meta.displayName);
+      subjectIds.push(subj.meta.id);
+    }
   }
   let txCount = 0;
   for (const l of s.walletTxs.values())
@@ -45,6 +67,8 @@ export function decorateWallet(
     subjectCount: subjectNames.length,
     txCount,
     subjectNames,
+    subjectIds,
+    owner: walletOwner(rec.meta, subjectNames.length),
   };
 }
 
@@ -57,6 +81,9 @@ export function listWallets(
   for (const rec of vault.state.wallets.values()) {
     const m = rec.meta;
     if (q.chain && m.chain !== q.chain) continue;
+    if (q.excludeOrganization && m.organization) continue;
+    const item = decorateWallet(vault, rec);
+    if (q.owner && item.owner !== q.owner) continue;
     if (needle) {
       const hay = [
         m.address,
@@ -64,13 +91,12 @@ export function listWallets(
         m.label,
         m.chain,
         `#${m.localNo}`,
+        ...item.subjectNames,
       ]
         .join(" ")
         .toLowerCase();
       if (!hay.includes(needle)) continue;
     }
-    const item = decorateWallet(vault, rec);
-    if (q.unlinkedOnly && item.subjectCount > 0) continue;
     items.push(item);
   }
   items.sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
@@ -119,6 +145,7 @@ export async function upsertWallet(
         label: "",
         status: "active",
         risk: "medium",
+        organization: false,
         screening: { lastAt: null, result: "unscreened", vendor: null },
         seed: false,
         createdAt: now,
@@ -135,6 +162,12 @@ export async function upsertWallet(
     updatedBy: vault.actor,
     rev: existing ? existing.meta.rev + 1 : 1,
   });
+  if (meta.organization && existing && !existing.meta.organization)
+    for (const l of vault.state.subjectWallets.values())
+      if (l.walletId === meta.id)
+        throw new EngineError("WALLET_HAS_CUSTOMERS", {
+          field: "organization",
+        });
   const nextBody = body ?? existing?.body ?? "";
   await vault.writeMarkdownRecord(
     vault.paths.walletMd(meta.id),

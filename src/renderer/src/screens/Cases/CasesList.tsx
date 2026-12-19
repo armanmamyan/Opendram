@@ -83,7 +83,20 @@ export function CasesList() {
     {
       key: "wallet",
       header: t("cases.form.wallet"),
-      cell: (c) => <span className="mono">{c.walletLabel ?? "—"}</span>,
+      cell: (c) => (
+        <span
+          className="mono block max-w-[180px] truncate"
+          title={c.walletLabel ?? undefined}
+        >
+          {c.walletLabel ?? "—"}
+        </span>
+      ),
+    },
+    {
+      key: "tx",
+      header: t("cases.form.tx"),
+      cell: (c) =>
+        c.txLocalNo ? <span className="num">#{c.txLocalNo}</span> : "—",
     },
     {
       key: "opened",

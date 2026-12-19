@@ -7,10 +7,6 @@
  * step with the website.
  */
 const currentCallback = "opendram://auth/callback";
-// Older desktop releases still send this destination during hosted sign-in.
-const legacyCallback = "regtech://auth/callback";
 export function desktopCallback(value: unknown): string {
-  return value === currentCallback || value === legacyCallback
-    ? value
-    : currentCallback;
+  return value === currentCallback ? value : currentCallback;
 }

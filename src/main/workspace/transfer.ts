@@ -38,7 +38,11 @@ export async function collectRecords(
       )
     )
       records.push(...(await collectRecords(root, name)));
-    if (entry.isFile() && isVaultRecord(name)) {
+    if (
+      entry.isFile() &&
+      name !== "subjects/AGENTS.md" &&
+      isVaultRecord(name)
+    ) {
       const target = path.join(root, name);
       if ((await lstat(target)).size > 8_000_000)
         throw new WorkspaceError("IMPORT_RECORD_TOO_LARGE", 413);

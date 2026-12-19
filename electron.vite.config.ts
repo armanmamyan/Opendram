@@ -43,6 +43,10 @@ const uiAliases = [
     replacement: path.join(engineSrc, "schema/index.ts"),
   },
   {
+    find: /^@apollo\/engine\/deal$/,
+    replacement: path.join(engineSrc, "deal/index.ts"),
+  },
+  {
     find: /^@apollo\/engine\/protocol$/,
     replacement: path.join(engineSrc, "protocol/index.ts"),
   },
@@ -117,7 +121,7 @@ function rendererBoundaryTrap() {
     load(id: string) {
       if (bannedEngineDirs.test(id)) {
         throw new Error(
-          `Renderer boundary: engine module ${id} reached the renderer. Import types from @apollo/engine or values from @apollo/engine/schema only.`,
+          `Renderer boundary: engine module ${id} reached the renderer. Import types from @apollo/engine or values from @apollo/engine/schema or @apollo/engine/deal only.`,
         );
       }
       return null;

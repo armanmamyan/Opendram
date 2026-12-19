@@ -632,6 +632,30 @@ export function write(
   doc.y = y + size * 1.3;
 }
 
+/** Width of a string as `write` would draw it (Armenian/Latin runs, no truncation). */
+export function textWidth(
+  doc: PDFKit.PDFDocument,
+  text: string,
+  size: number,
+  bold = false,
+): number {
+  doc.fontSize(size);
+  let w = 0;
+  for (const r of splitRuns(text)) {
+    doc.font(
+      r.armenian
+        ? bold
+          ? ARMENIAN_BOLD
+          : ARMENIAN
+        : bold
+          ? LATIN_BOLD
+          : LATIN,
+    );
+    w += doc.widthOfString(r.text);
+  }
+  return w;
+}
+
 function splitRuns(text: string): { text: string; armenian: boolean }[] {
   const runs: { text: string; armenian: boolean }[] = [];
   for (const ch of text) {

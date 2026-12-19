@@ -20,5 +20,8 @@ export const SEED_IDS = {
   walletEntity: `WAL-${seedUlid("WTS", 3)}`,
   walletOrphan: `WAL-${seedUlid("WTS", 4)}`,
   caseOrphan: `CASE-${seedUlid("CSE", 1)}`,
+  /** Sample deal drafts; they live with the user's drafts, not under seed/. */
+  draftDealBuy: `TX-${seedUlid("TXN", 101)}`,
+  draftDealWalkIn: `TX-${seedUlid("TXN", 102)}`,
   fileA: `FILE-${seedUlid("FES", 1)}`,
 } as const;

@@ -1,3 +1,4 @@
+import { readOnlyRequest } from "../supabase/functions/ledger.ts";
 import { timingSafeEqual } from "node:crypto";
 import {
   errorResponse,
@@ -63,7 +64,7 @@ async function handle(request: Request, body: Record<string, unknown>) {
 
   const user = await session(request);
   return db.begin(async (sql) => {
-    const workspace = await lockWorkspace(sql);
+    const workspace = await lockWorkspace(sql, readOnlyRequest(body));
     const member = await getMember(sql, user);
     if (body.action === "evidence.upload") {
       const id = uuid(body.objectId);

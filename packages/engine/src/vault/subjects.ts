@@ -35,6 +35,22 @@ export function listSubjects(
 ): SubjectListItem[] {
   const s = vault.state;
   const needle = q.query?.trim().toLowerCase();
+  // Wallet address and label find the customer the wallet belongs to.
+  const walletText = new Map<string, string>();
+  if (needle)
+    for (const l of s.subjectWallets.values()) {
+      const w = s.wallets.get(l.walletId)?.meta;
+      if (!w) continue;
+      walletText.set(
+        l.subjectId,
+        [
+          walletText.get(l.subjectId) ?? "",
+          w.address,
+          w.addressNormalized ?? "",
+          w.label,
+        ].join(" "),
+      );
+    }
   const items: SubjectListItem[] = [];
   for (const rec of s.subjects.values()) {
     const m = rec.meta;
@@ -51,6 +67,7 @@ export function listSubjects(
         m.phone,
         m.docNumber,
         `#${m.localNo}`,
+        walletText.get(m.id) ?? "",
       ]
         .join(" ")
         .toLowerCase();

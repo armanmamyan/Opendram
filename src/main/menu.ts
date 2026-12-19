@@ -35,10 +35,10 @@ export function installMenu(win: () => BrowserWindow | null): void {
           {
             label: app.name,
             submenu: [
-              { role: "about" as const },
+              { label: label("menu.about"), role: "about" as const },
               { type: "separator" as const },
-              { role: "hide" as const },
-              { role: "quit" as const },
+              { label: label("menu.hide"), role: "hide" as const },
+              { label: label("menu.quit"), role: "quit" as const },
             ],
           },
         ]
@@ -68,19 +68,21 @@ export function installMenu(win: () => BrowserWindow | null): void {
           click: send("vault.close"),
         },
         { type: "separator" },
-        isMac ? { role: "close" } : { role: "quit" },
+        isMac
+          ? { label: label("menu.close"), role: "close" }
+          : { label: label("menu.quit"), role: "quit" },
       ],
     },
     {
       label: label("menu.edit"),
       submenu: [
-        { role: "undo" },
-        { role: "redo" },
+        { label: label("menu.undo"), role: "undo" },
+        { label: label("menu.redo"), role: "redo" },
         { type: "separator" },
-        { role: "cut" },
-        { role: "copy" },
-        { role: "paste" },
-        { role: "selectAll" },
+        { label: label("menu.cut"), role: "cut" },
+        { label: label("menu.copy"), role: "copy" },
+        { label: label("menu.paste"), role: "paste" },
+        { label: label("menu.selectAll"), role: "selectAll" },
       ],
     },
     {
@@ -113,11 +115,11 @@ export function installMenu(win: () => BrowserWindow | null): void {
           click: send("settings"),
         },
         { type: "separator" },
-        { role: "resetZoom" },
-        { role: "zoomIn" },
-        { role: "zoomOut" },
+        { label: label("menu.resetZoom"), role: "resetZoom" },
+        { label: label("menu.zoomIn"), role: "zoomIn" },
+        { label: label("menu.zoomOut"), role: "zoomOut" },
         { type: "separator" },
-        { role: "togglefullscreen" },
+        { label: label("menu.togglefullscreen"), role: "togglefullscreen" },
         ...(app.isPackaged
           ? []
           : [
@@ -129,8 +131,9 @@ export function installMenu(win: () => BrowserWindow | null): void {
             ]),
       ],
     },
-    { role: "windowMenu" },
+    { label: label("menu.windowMenu"), role: "windowMenu" },
     {
+      label: label("menu.help"),
       role: "help",
       submenu: [
         { label: label("menu.tour"), click: send("tour") },

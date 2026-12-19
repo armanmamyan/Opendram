@@ -99,6 +99,31 @@ test("open links only accept plain local absolute paths", () => {
   );
 });
 
+test("sign-in links open the workspace flow only when they are well formed", () => {
+  const link =
+    "opendram://workspace/sign-in#project=abcdefghijklmnopqrst&key=sb_publishable_abcdefgh12345678";
+  assert.deepEqual(parseDeepLink(link), { kind: "workspace", url: link });
+  assert.equal(
+    parseDeepLink(link.replace("abcdefghijklmnopqrst", "evil.example")),
+    null,
+  );
+});
+
+test("password reset links open the workspace flow only at their own path", () => {
+  for (const link of [
+    "opendram://workspace/reset#access_token=a.b.c&refresh_token=abcdefgh1234&type=recovery",
+    // An expired link still opens the app, which explains what to do.
+    "opendram://workspace/reset#error=access_denied&error_code=otp_expired",
+  ])
+    assert.deepEqual(parseDeepLink(link), { kind: "workspace", url: link });
+  for (const link of [
+    "opendram://workspace/reset",
+    "opendram://workspace/reset#refresh_token=abcdefgh1234&type=magiclink",
+    "opendram://workspace/other#refresh_token=abcdefgh1234&type=recovery",
+  ])
+    assert.equal(parseDeepLink(link), null);
+});
+
 test("only the app's own page counts as app content", () => {
   const prod = { devOrigin: null, indexFile: "/App/out/renderer/index.html" };
   assert.equal(isAppUrl("file:///App/out/renderer/index.html", prod), true);

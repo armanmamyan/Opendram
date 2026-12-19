@@ -91,7 +91,8 @@ export async function workspaceAction(
       if (
         body.kind !== "export.xlsx" &&
         body.kind !== "export.pdf" &&
-        body.kind !== "export.md"
+        body.kind !== "export.md" &&
+        body.kind !== "export.instructionPdf"
       )
         fail(403, "COMPLIANCE_REQUIRED");
       const records = (await readRecords(sql)).filter(
@@ -185,8 +186,9 @@ export async function workspaceAction(
     }
     case "recovery": {
       if (member.role !== "owner") fail(403, "OWNER_REQUIRED");
-      const [target] =
-        await sql`select user_id, email from opendram.members where user_id = ${uuid(body.id)} and active`;
+      const [target] = await sql<
+        Pick<Member, "user_id" | "email">[]
+      >`select user_id, email from opendram.members where user_id = ${uuid(body.id)} and active`;
       if (!target) fail(404, "MEMBER_NOT_FOUND");
       return services.recover(sql, target, member.user_id);
     }

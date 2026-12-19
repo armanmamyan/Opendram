@@ -25,6 +25,11 @@ export const walletSchema = z.object({
   label: z.string(),
   status: z.enum(WALLET_STATUSES),
   risk: z.enum(RISK_LEVELS),
+  /**
+   * True for the organization's own wallets (treasury, desk, settlement).
+   * Customer wallets are tied to a customer through links/subject-wallets.
+   */
+  organization: z.boolean(),
   screening: z.object({
     lastAt: isoDateTime.nullable(),
     result: z.enum(SCREENING_RESULTS),

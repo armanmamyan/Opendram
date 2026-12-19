@@ -9,3 +9,14 @@ export {
   type DossierResult,
   type DossierSection,
 } from "./dossier.ts";
+export {
+  exportInstructionPdf,
+  instructionFileName,
+  instructionInputSchema,
+  type InstructionInput,
+  type InstructionResult,
+} from "./instruction.ts";
+export {
+  buildInstructionModel,
+  type InstructionModel,
+} from "./instruction-model.ts";

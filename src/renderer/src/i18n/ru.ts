@@ -1,8 +1,247 @@
 import { kycRu } from "./kyc/ru";
 import { opsRu } from "./ops/ru";
+import { dealRu } from "./deal/ru";
 import type { MessageKey } from "./en";
 
 export const ru: Record<MessageKey, string> = {
+  "firstRun.choose": "Как вы хотите работать?",
+  "firstRun.teamHint":
+    "Работайте с клиентами и сделками в общем журнале онлайн. Подключите Supabase или примите приглашение коллеги.",
+  "firstRun.returning":
+    "Уже в команде? Откройте сохранённое пространство или войдите",
+  "workspace.step.team": "Команда",
+  "workspace.teamHint":
+    "Вы будете владельцем. Укажите свою почту и название команды. На следующем шаге подключите отдельный проект Supabase.",
+  "workspace.details": "Данные для входа",
+  "workspace.detailsHint":
+    "С этой ссылкой можно войти на другом устройстве. В ней только адрес пространства, без вашей почты и пароля. Новым участникам нужно приглашение.",
+  "workspace.recoveryHint":
+    "Задайте новый пароль, чтобы восстановить доступ к пространству.",
+  "workspace.connecting": "Настраиваем проект…",
+  "workspace.close": "Закрыть пространство",
+  "workspace.finish": "Перейти к обзору",
+  "workspace.members": "Доступ к пространству",
+  "workspace.invites": "Ожидают ответа",
+  "workspace.activeMembers": "Участники",
+  "workspace.linkOnce":
+    "Скопируйте ссылку сейчас. Позже её нельзя будет посмотреть.",
+  "workspace.dismissLink": "Закрыть без копирования",
+  "workspace.removeHint":
+    "Пользователь {email} потеряет доступ к пространству. Его записи останутся в журнале.",
+  "workspace.error.MEMBER_NOT_FOUND":
+    "Пользователь больше не в команде. Обновите список.",
+  "workspace.error.WORKSPACE_SWITCHED":
+    "Открыто другое пространство. Проверьте название команды и повторите попытку.",
+  "workspace.error.IMPORT_NOT_FOUND":
+    "Чтобы начать импорт заново, ещё раз выберите исходную папку.",
+  "workspace.error.INVALID_IMPORT":
+    "Выберите папку хранилища или резервной копии Open Dram.",
+  "workspace.error.EVIDENCE_TRANSFER_FAILED":
+    "Не удалось передать файл. Проверьте подключение и повторите попытку.",
+  "workspace.guide.work":
+    "После входа откройте «Клиенты» или «Сделки». Пока вы в сети, изменения коллег отображаются автоматически.",
+  "workspace.newLink": "Создать ещё одно приглашение",
+  "settings.pack.am": "Армения (AM-2026)",
+  "settings.pack.generic": "Общие требования",
+  "settings.pack.personal": "Свои настройки",
+  "subjects.transactionCount": "Сделки · {count}",
+  "common.fileSizeKB": "{size} КБ",
+  "common.invalidField": "Проверьте значение в этом поле.",
+  "common.minimum": "Введите значение не меньше {min}.",
+  "common.maximum": "Введите значение не больше {max}.",
+  "workspace.leaveTitle": "Выйти из настройки без пароля?",
+  "workspace.leaveHint":
+    "Проект подключён. Можно выйти сейчас и продолжить позже на стартовом экране или в окне «Работа в команде».",
+  "workspace.leaveSetup": "Выйти из настройки",
+  "workspace.connectProject": "Подключить проект",
+  "workspace.exitTitle": "Выйти из пространства?",
+  "workspace.exitHint":
+    "Чтобы снова войти на этом устройстве, понадобятся только почта и пароль.",
+  "workspace.reconnecting": "Нет связи. Подключаемся…",
+  "workspace.notesConflict":
+    "Пока вы писали, запись изменилась. Ваш черновик выше. Скопируйте нужный текст, прежде чем вернуться к сохранённой версии ниже.",
+  "workspace.discardNotes": "Удалить мой черновик и открыть сохранённый текст",
+  "workspace.recordConflict":
+    "Запись изменилась во время редактирования. Скопируйте свои изменения и откройте запись заново, чтобы увидеть последнюю версию.",
+  "workspace.kycOperator":
+    "Подтвердить результаты проверки может только владелец или специалист по комплаенсу.",
+  "workspace.error.INVALID_STORED_RECORD":
+    "Часть записей отсутствует или не читается. Попросите владельца проверить резервную копию.",
+  "workspace.error.WORKSPACE_CHAIN_BROKEN":
+    "Не удалось проверить историю записей. Перед внесением изменений попросите владельца проверить последнюю резервную копию.",
+  "workspace.error.IMPORT_INCOMPLETE":
+    "Загружены не все записи или файлы. Выберите то же хранилище, чтобы продолжить импорт.",
+  "workspace.error.IMPORT_MANIFEST_MISMATCH":
+    "Данные изменились во время импорта. Отмените незавершённый импорт и начните заново.",
+  "workspace.error.INVALID_NAME":
+    "Укажите название рабочего пространства длиной до 120 символов.",
+  "workspace.error.WORKSPACE_REQUEST_FAILED":
+    "Не удалось выполнить запрос. Проверьте подключение и повторите попытку.",
+  "common.revision": "Версия {number}",
+  "activity.changed": "Запись обновлена",
+  "activity.subject.created": "Клиент добавлен",
+  "activity.subject.updated": "Данные клиента обновлены",
+  "activity.subject.closed": "Карточка клиента закрыта",
+  "activity.subject.hard_deleted": "Клиент удалён",
+  "activity.subject.file_attached": "Файл добавлен в карточку клиента",
+  "activity.subject.file_removed": "Файл удалён из карточки клиента",
+  "activity.wallet.created": "Кошелёк добавлен",
+  "activity.wallet.updated": "Данные кошелька обновлены",
+  "activity.case.created": "Кейс открыт",
+  "activity.case.updated": "Кейс обновлён",
+  "activity.order.created": "Заказ создан",
+  "activity.order.updated": "Заказ обновлён",
+  "activity.order.status_changed": "Статус заказа изменён",
+  "activity.order.sourcing_linked": "Покупка связана с заказом",
+  "activity.tx.posted": "Сделка зарегистрирована",
+  "activity.tx.voided": "Сделка аннулирована",
+  "activity.tx.adjusted": "Сделка исправлена",
+  "activity.tx.draft_created": "Черновик сделки сохранён",
+  "activity.tx.draft_deleted": "Черновик сделки удалён",
+  "activity.tx.draft_updated": "Черновик сделки обновлён",
+  "activity.tx.posted_on_broken_chain":
+    "Сделка записана с предупреждением о целостности истории",
+  "activity.link.subject_wallet.set": "Кошелёк привязан к клиенту",
+  "activity.link.subject_wallet.removed": "Кошелёк отвязан от клиента",
+  "activity.link.subject_tx.set": "Сделка связана с клиентом",
+  "activity.link.subject_tx.removed": "Связь сделки с клиентом удалена",
+  "activity.link.wallet_tx.set": "Сделка связана с кошельком",
+  "activity.link.wallet_tx.removed": "Связь сделки с кошельком удалена",
+  "activity.rate.recorded": "Курс записан",
+  "activity.rate.removed": "Курс удалён",
+  "activity.org.updated": "Настройки организации обновлены",
+  "activity.vault.created": "Хранилище создано",
+  "activity.vault.chain_broken": "Не удалось проверить историю сделок",
+  "activity.kyc.chain_broken": "Не удалось проверить историю идентификации",
+  "activity.kyc.default_method_set": "Основной способ идентификации изменён",
+  "activity.kyt.added": "Добавлена проверка сделки",
+  "activity.kyt.overridden": "Результат проверки сделки изменён",
+  "activity.kyt.removed": "Проверка сделки удалена",
+  "activity.kyt.sumsub_scored": "Sumsub оценил риск сделки",
+  "activity.risk.assessed": "Риск оценён",
+  "activity.risk_form.created": "Анкета оценки риска создана",
+  "activity.risk_form.updated": "Анкета оценки риска обновлена",
+  "activity.pack.changed": "Юрисдикция изменена",
+  "activity.pack.customized": "Дополнительные поля обновлены",
+  "activity.pack.overridden": "Настройки полей изменены",
+  "activity.seed.installed": "Примеры добавлены",
+  "activity.seed.removed": "Примеры удалены",
+  "activity.workspace.imported":
+    "Хранилище импортировано в рабочее пространство",
+  "workspace.step.connect": "Подключение",
+  "workspace.step.password": "Пароль",
+  "workspace.step.invite": "Приглашения",
+  "workspace.openProjects": "Открыть Supabase",
+  "workspace.openKeys": "Открыть API-ключи",
+  "workspace.tokenPrivacy":
+    "Open Dram не сохраняет токен. После настройки отзовите его в Supabase.",
+  "workspace.revokePat": "Теперь можно отозвать токен настройки в Supabase.",
+  "workspace.upgradeHint":
+    "Open Dram обновит базу данных, настройки входа и функцию рабочего пространства в этом проекте Supabase.",
+  "workspace.recoverHint":
+    "Укажите текущий проект Supabase и почту владельца. Open Dram обновит настройки проекта, затем вы сможете задать новый пароль.",
+  "workspace.error.INVALID_SCOPED_PAT":
+    "Введите персональный токен с префиксом sbp_fc. Создайте его в Supabase только для этого проекта.",
+  "workspace.error.PAT_REJECTED":
+    "Supabase отклонил токен доступа. Скопируйте его целиком или создайте новый для этого проекта.",
+  "workspace.error.PAT_PERMISSION_DENIED":
+    "Supabase запретил доступ. Проверьте, что для токена выбран нужный проект, а у токена и вашей учётной записи есть все указанные ниже права.",
+  "workspace.openTokens": "Открыть токены доступа",
+  "workspace.projectUrl":
+    "Вставьте адрес проекта из окна «Connect» или введите ID проекта из 20 букв.",
+  "workspace.error.AUTH_UNAVAILABLE":
+    "Вход временно недоступен. Повторите попытку через несколько минут.",
+  "workspace.error.AUTH_ADMIN_FAILED":
+    "Не удалось создать ссылку. Проверьте адрес почты и настройки входа в проект.",
+  "workspace.error.VAULT_NOT_FOUND":
+    "Выберите папку хранилища с файлом vault.yaml.",
+  "workspace.error.IMPORT_HAS_UNRESOLVED_RECORDS":
+    "Некоторые файлы или связи относятся к отсутствующим записям. Проверьте исходное хранилище и повторите попытку.",
+  "workspace.team": "Команда и приглашения",
+  "workspace.start": "Создать команду или присоединиться",
+  "workspace.createHint":
+    "Для владельца. Подключите отдельный проект Supabase, задайте пароль и пригласите коллег.",
+  "workspace.joinHint":
+    "Вставьте ссылку для приглашения или восстановления доступа и задайте новый пароль. Аккаунт Supabase не нужен.",
+  "workspace.signInHint":
+    "Для участников. Введите почту и пароль от пространства.",
+  "workspace.switch": "Открыть другое пространство",
+  "workspace.tools": "Импорт, резервная копия и обновление",
+  "workspace.importHint":
+    "Импортируйте локальное хранилище до первых изменений в новом пространстве. Сохраните исходную папку как резервную копию.",
+  "workspace.activeHint":
+    "Команда работает в общем журнале. Пока вы в сети, изменения отображаются автоматически.",
+  "workspace.connected": "{name} · {role} · Общие данные",
+  "workspace.ownerEmail": "Почта владельца",
+  "workspace.keyHint":
+    "Скопируйте публичный ключ в Settings → API Keys. Не вводите секретный ключ (sb_secret_…).",
+  "workspace.tokenHint":
+    "Ограничьте токен этим проектом и укажите срок действия. Для каждого разрешения ниже выберите «Read and write».",
+  "workspace.seatHint":
+    "Учитывайте и себя. Каждое приглашение тоже занимает место. Лимит можно изменить позже.",
+  "workspace.activate": "Задать пароль и войти",
+  "workspace.activateHint":
+    "Проект подключён. Задайте пароль владельца. Затем можно пригласить коллег.",
+  "workspace.resume": "Завершение подключения",
+  "workspace.passwordSaved":
+    "Supabase сохранил пароль. Попробуйте снова открыть рабочее пространство. Повторно вводить пароль не нужно.",
+  "workspace.leavePendingTitle": "Выйти до открытия рабочего пространства?",
+  "workspace.leavePendingHint":
+    "Пароль сохранён. Продолжить можно позже, но, возможно, придётся снова вставить токен доступа.",
+  "workspace.error.PASSWORD_WEAK":
+    "Supabase отклонил пароль. Выберите более надёжный пароль с учётом требований проекта.",
+  "workspace.error.PASSWORD_UNCHANGED":
+    "Это ваш текущий пароль. Чтобы продолжить, выберите другой.",
+  "workspace.error.ACTIVATION_DENIED":
+    "Рабочее пространство отклонило сеанс. Перед повторной попыткой проверьте журналы Edge Function проекта.",
+  "workspace.error.ACTIVATION_FUNCTION":
+    "Функция рабочего пространства отсутствует или не запустилась. Владелец проекта может развернуть её заново через Open Dram.",
+  "workspace.error.WORKSPACE_INITIALIZATION_FAILED":
+    "Не удалось создать журнал рабочего пространства. Оставьте это окно открытым. Владельцу нужно выбрать «Обновить настройки проекта» в последней версии Open Dram, затем повторить попытку.",
+  "workspace.error.ACTIVATION_FAILED":
+    "Не удалось подключиться к рабочему пространству. Если ошибка повторится, попросите владельца проверить журналы Edge Function в Supabase.",
+  "workspace.newPassword": "Новый пароль для входа",
+  "workspace.ready":
+    "Теперь можно пригласить коллег. Если нужно перенести локальное хранилище, импортируйте его до первого изменения в журнале.",
+  "workspace.access.owner":
+    "Владелец управляет участниками и настройками и может создать копию всех записей.",
+  "workspace.access.compliance":
+    "Может проверять клиентов, оценивать риски и корректировать сделки.",
+  "workspace.access.operator":
+    "Может добавлять клиентов и проводить сделки после одобрения KYC.",
+  "workspace.inviteHint":
+    "Укажите почту и роль коллеги. Отправьте ссылку самостоятельно. Open Dram не рассылает письма.",
+  "workspace.refresh": "Обновить список",
+  "workspace.revoke": "Отозвать приглашение",
+  "workspace.copyFailed": "Выделите и скопируйте ссылку вручную.",
+  "workspace.guide.connect":
+    "Владелец подключает отдельный проект Supabase и задаёт пароль. Импортируйте локальное хранилище до первых изменений.",
+  "workspace.guide.invite":
+    "В разделе «Команда и приглашения» укажите почту и роль коллеги. Создайте ссылку и передайте её лично.",
+  "workspace.guide.join":
+    "Откройте ссылку в Open Dram или выберите «Присоединиться по ссылке», вставьте её и задайте пароль.",
+  "workspace.error.OWNER_NOT_FOUND": "Укажите почту действующего владельца.",
+  "workspace.error.WORKSPACE_SETUP_REQUIRED":
+    "Сначала настройте проект или проверьте его ID.",
+  "workspace.error.MIGRATION_CHECK_FAILED":
+    "Не удалось загрузить историю миграций. Проверьте ID проекта и разрешение «Migrations» у токена.",
+  "workspace.error.MIGRATION_FAILED":
+    "Не удалось обновить базу. Проверьте права на миграции в Supabase.",
+  "workspace.error.AUTH_CONFIG_FAILED":
+    "Не удалось обновить настройки входа. Проверьте оба разрешения — «Auth config» и «Project settings».",
+  "workspace.error.FUNCTION_DEPLOY_FAILED":
+    "Не удалось развернуть функции. Проверьте права на Edge Functions и повторите попытку.",
+  "workspace.error.BOOTSTRAP_SECRET_FAILED":
+    "Не удалось начать настройку. Проверьте разрешение «Edge function secrets» у токена.",
+  "workspace.error.BOOTSTRAP_FAILED":
+    "Настройка не завершена. Проверьте почту владельца и повторите попытку.",
+  "workspace.error.SETUP_EXPIRED":
+    "Запрос на настройку больше не действует. Начните заново. Каждый запрос действует до пяти минут.",
+  "workspace.error.INVALID_WORKSPACE_SETTINGS":
+    "Укажите название команды и хотя бы одно место.",
+  "workspace.sumsubKeys":
+    "Ключи Sumsub хранятся в облачном проекте команды. Подключением управляет владелец.",
+  "help.ai.other": "Grok и другие инструменты",
   "workspace.provider": "Облачный провайдер",
   "workspace.neon.project": "ID проекта Neon",
   "workspace.neon.origin": "Адрес пространства Neon",
@@ -13,8 +252,7 @@ export const ru: Record<MessageKey, string> = {
     "Open Dram не удалось завершить настройку проекта Neon. Проверьте ключ проекта и повторите попытку.",
   "workspace.error.NEON_UNSUPPORTED_SCHEMA":
     "В этом пространстве Neon используется другая версия схемы данных. Установите соответствующую версию Open Dram.",
-  "workspace.error.INVALID_EMAIL":
-    "Введите действительный адрес электронной почты участника.",
+  "workspace.error.INVALID_EMAIL": "Проверьте адрес электронной почты.",
   "workspace.error.SIGN_IN_REQUIRED": "Войдите в рабочее пространство снова.",
   "workspace.error.NEON_INVALID_ORIGIN":
     "Введите адрес пространства, который передал владелец.",
@@ -61,8 +299,7 @@ export const ru: Record<MessageKey, string> = {
   "workspace.archived": "Архив исходного хранилища",
   "workspace.error.INVALID_SETUP_CREDENTIALS":
     "Используйте данные доступа выбранного облачного провайдера.",
-  "workspace.error.INVALID_PASSWORD":
-    "Используйте не менее 12 символов и не более 72 байт в пароле.",
+  "workspace.error.INVALID_PASSWORD": "Минимум 12 символов, максимум 72 байта.",
   "workspace.error.COMPLIANCE_REQUIRED":
     "Для этого действия требуется роль Комплаенс или Владелец.",
   "workspace.error.OWNER_REQUIRED": "Это действие доступно только владельцу.",
@@ -75,29 +312,98 @@ export const ru: Record<MessageKey, string> = {
   "workspace.error.DEDICATED_PROJECT_REQUIRED":
     "Выберите отдельный проект Supabase для Open Dram.",
   "workspace.error.INVALID_PROJECT_KEY":
-    "Этот публичный ключ не относится к выбранному проекту Supabase.",
+    "Введите ключ sb_publishable_ для этого проекта. Сверьте адрес и ключ в окне «Connect» в Supabase.",
   "workspace.error.NOT_FOUND":
     "Open Dram не настроен в этом проекте Supabase. Проверьте проект или попросите владельца завершить настройку.",
-  "workspace.title": "Командные пространства",
+  "workspace.title": "Работа в команде",
   "workspace.description":
-    "Работайте с общими записями онлайн в проекте Supabase вашей организации.",
+    "Работайте с общими записями онлайн. Подключите проект Supabase или присоединитесь к команде по ссылке. Локальные записи попадут в общее пространство только при импорте.",
   "workspace.setupHint":
-    "Используйте отдельный проект Supabase. Open Dram установит схему базы, настроит вход по приглашениям и развернёт функции пространства.",
-  "workspace.manage": "Управление пространствами",
-  "workspace.create": "Настроить пространство",
-  "workspace.join": "Принять приглашение",
+    "Используйте отдельный проект Supabase. Open Dram настроит базу, развернёт функции и отключит открытую регистрацию. Присоединиться можно будет только по приглашению.",
+  "workspace.manage": "Управление пространством",
+  "workspace.create": "Создать пространство",
+  "workspace.join": "Присоединиться по ссылке",
   "workspace.signIn": "Войти в пространство",
+  "workspace.signIn.to": "Вход в «{name}»",
+  "workspace.signIn.submit": "Войти",
+  "workspace.signIn.chooseHint":
+    "Выберите пространство, сохранённое на этом устройстве.",
+  "workspace.signIn.locateHint":
+    "Это устройство ещё не знает ваше пространство. На устройстве, где вы уже вошли, откройте страницу команды и нажмите «Скопировать ссылку для входа» или попросите ссылку у коллеги. Она нужна только один раз.",
+  "workspace.signIn.manualHint":
+    "Введите данные проекта, в котором размещено пространство.",
+  "workspace.signIn.verify": "Это пространство вашей команды?",
+  "workspace.signIn.verifyHint":
+    "Ваша почта и пароль будут отправлены на этот адрес. Продолжайте, только если ссылку прислал коллега, которому вы доверяете.",
+  "workspace.signIn.passwordHint": "Введите почту и пароль от пространства.",
+  "workspace.signIn.link": "Ссылка для входа",
+  "workspace.signIn.copyLink": "Скопировать ссылку для входа",
+  "workspace.signIn.badLink":
+    "Это не ссылка для входа в Open Dram. Скопируйте ссылку целиком и вставьте снова.",
+  "workspace.signIn.manual": "Ввести данные подключения вручную",
+  "workspace.signIn.another": "Другое пространство",
+  "workspace.signIn.forgotHint":
+    "Введите почту для входа в рабочее пространство. Если адрес зарегистрирован, мы отправим письмо для сброса пароля.",
+  "workspace.forgot": "Сброс пароля",
+  "workspace.forgot.link": "Забыли пароль?",
+  "workspace.forgot.submit": "Отправить письмо",
+  "workspace.forgot.otherHint":
+    "Письмо не пришло или почта недоступна? Попросите у владельца ссылку для восстановления. Если владелец вы, доступ можно восстановить с помощью токена Supabase.",
+  "workspace.forgot.haveLink": "У меня есть ссылка для восстановления",
+  "workspace.resetPassword": "Задать новый пароль",
+  "workspace.resetEmail.title": "Проверьте почту",
+  "workspace.resetEmail.hint":
+    "Если адрес {email} зарегистрирован, мы отправили письмо для сброса пароля. В течение часа введите код из письма или откройте ссылку из него на этом компьютере.",
+  "workspace.resetEmail.label": "Код или ссылка из письма",
+  "workspace.resetEmail.wait": "Повторная отправка через {seconds} с",
+  "workspace.resetEmail.resend": "Отправить письмо ещё раз",
+  "workspace.resetEmail.resent": "Проверьте почту и откройте последнее письмо.",
+  "workspace.resetMode": "Письма для сброса пароля",
+  "workspace.resetMode.hint":
+    "Выберите, что получают участники после «Забыли пароль?». Изменится письмо для сброса в вашем проекте Supabase.",
+  "workspace.resetMode.code": "Отправлять код",
+  "workspace.resetMode.code.hint":
+    "Участники вводят одноразовый код в Open Dram. Нужен собственный SMTP, настроенный в проекте Supabase.",
+  "workspace.resetMode.link": "Отправлять ссылку",
+  "workspace.resetMode.link.hint":
+    "Участники открывают ссылку на своём компьютере или вставляют её в Open Dram. Работает со встроенной почтой Supabase и возвращает стандартное письмо Supabase.",
+  "workspace.resetMode.apply": "Применить",
+  "workspace.resetMode.code.applied": "Теперь письма для сброса содержат код.",
+  "workspace.resetMode.link.applied":
+    "Теперь письма для сброса содержат ссылку.",
+  "workspace.resetPassword.submit": "Сменить пароль и войти",
+  "workspace.confirmPassword": "Повторите новый пароль",
+  "workspace.error.PASSWORD_MISMATCH":
+    "Пароли не совпадают. Попробуйте ещё раз.",
+  "workspace.error.RESET_LINK_INVALID":
+    "Ссылка для сброса неполная, устарела, уже использована или относится к другому запросу. Вернитесь назад и отправьте новую.",
+  "workspace.error.RESET_CODE_INVALID":
+    "Код неверный или устарел. Проверьте последнее письмо или запросите новое.",
+  "workspace.error.RESET_ENTRY_INVALID":
+    "Введите код из письма или вставьте ссылку целиком.",
+  "workspace.error.RESET_CODES_NEED_SMTP":
+    "Для отправки кодов нужен собственный SMTP. Настройте его в проекте Supabase и повторите попытку.",
+  "workspace.error.RESET_CODES_UNAVAILABLE":
+    "Supabase оставил своё стандартное письмо, поэтому включить коды в этом проекте пока нельзя. Проверьте, что собственный SMTP включён.",
+  "workspace.error.RESET_EMAIL_LIMIT":
+    "Слишком много запросов на сброс пароля. Повторите позже или попросите у владельца ссылку для восстановления.",
+  "workspace.error.RESET_EMAIL_UNAVAILABLE":
+    "Проект не смог отправить письмо. Попросите у владельца ссылку для восстановления. Чтобы письма доходили до всей команды, владелец может настроить свой SMTP в Supabase.",
+  "workspace.forget": "Забыть это пространство",
+  "workspace.forgetTitle": "Забыть «{name}» на этом устройстве?",
+  "workspace.forgetHint":
+    "С этого устройства будут удалены адрес, почта и сохранённый вход. Само пространство и его записи останутся. Чтобы снова войти здесь, понадобится ссылка для входа.",
   "workspace.signOut": "Выйти",
   "workspace.upgrade": "Обновить настройки проекта",
   "workspace.upgraded": "Проект пространства обновлён.",
   "workspace.recover": "Восстановить доступ владельца",
   "workspace.open": "Открыть",
   "workspace.link": "Ссылка приглашения или восстановления",
-  "workspace.project": "Идентификатор проекта Supabase",
-  "workspace.publishableKey": "Публичный ключ Supabase",
-  "workspace.token": "Токен управления для этого проекта",
+  "workspace.project": "Адрес или ID проекта",
+  "workspace.publishableKey": "Публичный API-ключ",
+  "workspace.token": "Персональный токен доступа (PAT)",
   "workspace.email": "Электронная почта",
-  "workspace.name": "Название пространства",
+  "workspace.name": "Название команды",
   "workspace.seats": "Лимит мест",
   "workspace.password": "Пароль",
   "workspace.failed":
@@ -107,28 +413,28 @@ export const ru: Record<MessageKey, string> = {
   "workspace.role.compliance": "Комплаенс",
   "workspace.role.operator": "Оператор",
   "workspace.saveSeats": "Сохранить лимит",
-  "workspace.reset": "Сбросить пароль",
+  "workspace.reset": "Создать ссылку для восстановления",
   "workspace.remove": "Отозвать доступ",
   "workspace.pending": "Приглашение ожидает принятия",
   "workspace.invite": "Создать ссылку приглашения",
-  "workspace.share": "Скопируйте одноразовую ссылку и передайте её лично.",
+  "workspace.share": "Передайте одноразовую ссылку лично получателю {email}.",
   "workspace.error.WORKSPACE_UNREACHABLE":
     "Проект недоступен. Проверьте подключение и состояние проекта.",
   "workspace.error.LAST_OWNER":
     "Последний владелец должен сохранить доступ. Сначала назначьте другого владельца.",
   "workspace.error.SEAT_LIMIT_REACHED":
-    "Все места заняты. Увеличьте лимит или освободите место.",
+    "Свободных мест нет. Увеличьте лимит ниже или отмените неиспользованное приглашение.",
   "workspace.error.SEATS_OCCUPIED":
     "Лимит должен покрывать активных участников и ожидающие приглашения.",
   "workspace.error.INVITE_PENDING":
-    "Для этого адреса уже есть ожидающее приглашение.",
+    "Для этого адреса уже есть приглашение. Если ссылка потеряна, сначала отмените старое приглашение.",
   "workspace.error.INVITE_INVALID":
     "Приглашение недоступно. Попросите владельца создать новую ссылку.",
   "workspace.error.MEMBER_EXISTS": "У этого адреса уже есть доступ.",
   "workspace.error.MEMBERSHIP_REQUIRED":
     "У этой учётной записи больше нет доступа к пространству.",
   "workspace.error.WORKSPACE_AUTH_FAILED":
-    "Провайдер не смог подтвердить вход или ссылку.",
+    "Войти не удалось. Проверьте почту и пароль. Если вы открыли приглашение, попросите новую ссылку.",
   "workspace.error.WORKSPACE_EXISTS":
     "В проекте уже есть пространство. Войдите или обновите настройки.",
   "shortcuts.title": "Сочетания клавиш",
@@ -155,7 +461,6 @@ export const ru: Record<MessageKey, string> = {
   "desktop.created": "Создано: {name}",
 
   "desktop.workspace": "Рабочее пространство",
-  "desktop.usersQuickAccess": "Пользователи · Быстрый доступ",
   "desktop.details": "Данные записи",
   "desktop.expand": "Открыть полностью",
   "desktop.unsavedTitle": "Отменить несохранённые изменения?",
@@ -168,7 +473,7 @@ export const ru: Record<MessageKey, string> = {
     "Выберите светлую, тёмную или системную тему. Настройка сохраняется автоматически.",
   "desktop.overviewHint": "Обзор вашего локального рабочего пространства.",
   "desktop.recordCount": "Записей: {count}",
-  "desktop.allUsers": "Все пользователи",
+  "desktop.allUsers": "Все клиенты",
   "app.name": "Open Dram",
   "app.offline": "Офлайн",
   "app.local": "Локальное хранилище",
@@ -177,13 +482,16 @@ export const ru: Record<MessageKey, string> = {
   "app.free": "Бесплатно",
 
   "nav.dashboard": "Обзор",
-  "nav.subjects": "Пользователи",
+  "nav.subjects": "Клиенты",
   "nav.wallets": "Кошельки",
   "nav.transactions": "Сделки",
   "nav.cases": "Кейсы",
   "nav.exports": "Экспорт",
   "nav.settings": "Настройки",
   "nav.help": "Помощь",
+  "settings.help.description":
+    "Тур по продукту, руководства, модель данных, нормативные ссылки и сведения о приложении.",
+  "settings.help.open": "Открыть помощь",
 
   "common.new": "Новый",
   "common.save": "Сохранить",
@@ -194,7 +502,7 @@ export const ru: Record<MessageKey, string> = {
   "common.next": "Далее",
   "common.done": "Готово",
   "common.search": "Поиск",
-  "common.searchPlaceholder": "Искать пользователей, кошельки, сделки…",
+  "common.searchPlaceholder": "Искать клиентов, кошельки, сделки…",
   "common.palette": "Палитра команд",
   "common.loading": "Загрузка…",
   "common.noResults": "Ничего не найдено.",
@@ -225,7 +533,7 @@ export const ru: Record<MessageKey, string> = {
   "firstRun.language": "Выберите язык",
   "firstRun.languageHint": "Его можно изменить позже в настройках.",
   "firstRun.telemetryNotice":
-    "Open Dram отправляет анонимные отчёты об использовании и ошибках. Ваши записи никогда не покидают этот компьютер. Это можно отключить в разделе Настройки → Конфиденциальность.",
+    "Open Dram отправляет анонимные отчёты об использовании и ошибках без ваших записей. Отключить их можно в разделе «Настройки» → «Конфиденциальность».",
   "firstRun.signIn.title": "Войдите в Open Dram",
   "firstRun.signIn.body":
     "Приложение бесплатное. Аккаунт хранит ваш план и позволит перейти на платный позже. Ваша книга остаётся в папке на этом компьютере.",
@@ -235,9 +543,9 @@ export const ru: Record<MessageKey, string> = {
     "Вход разработчика (провайдер идентификации не настроен)",
   "firstRun.signIn.working": "Ожидаем окно входа…",
   "firstRun.signIn.error": "Вход не завершён: {error}",
-  "firstRun.vault.title": "Выберите хранилище",
+  "firstRun.vault.title": "Работать на этом компьютере",
   "firstRun.vault.body":
-    "Хранилище — это папка. Всё, что вы записываете, лежит там в виде обычных файлов, которыми владеете вы.",
+    "Записи хранятся в выбранной папке на компьютере. Можно работать без интернета.",
   "firstRun.vault.create": "Создать новое хранилище",
   "firstRun.vault.open": "Открыть существующую папку",
   "firstRun.vault.recent": "Недавние",
@@ -250,31 +558,37 @@ export const ru: Record<MessageKey, string> = {
   "firstRun.org.timezone": "Часовой пояс",
   "firstRun.org.jurisdiction": "Пакет юрисдикции",
   "firstRun.org.seed":
-    "Установить демо-данные (3 пользователя, 4 кошелька, 8 сделок), чтобы тур показывал реальные экраны",
+    "Установить демо-данные (3 клиента, 4 кошелька, 8 сделок, 2 черновика), чтобы тур показывал реальные экраны",
   "firstRun.org.createButton": "Создать хранилище",
+  "firstRun.account.title": "Создайте локальную учётную запись",
+  "firstRun.account.hint":
+    "Вы будете указаны оператором в сделках, которые вносите в это хранилище.",
+  "firstRun.account.firstName": "Имя",
+  "firstRun.account.lastName": "Фамилия",
+  "firstRun.account.role": "Роль",
   "firstRun.creating": "Создание…",
 
   "dashboard.title": "Обзор",
-  "dashboard.subjects": "Пользователи",
+  "dashboard.subjects": "Клиенты",
   "dashboard.incompleteKyc": "Неполный KYC",
   "dashboard.txThisMonth": "Сделок в этом месяце",
-  "dashboard.unlinkedWallets": "Непривязанные кошельки",
+  "dashboard.unlinkedWallets": "Кошельки без владельца",
   "dashboard.drafts": "Черновики",
   "dashboard.openCases": "Открытые кейсы",
   "dashboard.recent": "Недавняя активность",
   "dashboard.addTx": "Добавить сделку",
-  "dashboard.newSubject": "Новый пользователь",
+  "dashboard.newSubject": "Новый клиент",
   "dashboard.empty":
-    "Пока нет активности. Добавьте первого пользователя или сделку.",
+    "Пока нет активности. Добавьте первого клиента или сделку.",
   "dashboard.chainBroken":
     "Цепочка сделок нарушена на {id}. Файлы были изменены вне приложения. Проведение работает, но проверьте папку.",
 
-  "subjects.title": "Пользователи",
+  "subjects.title": "Клиенты",
   "subjects.description":
     "Ваша KYC-книга: люди и компании, которых вы обслуживаете.",
   "subjects.empty":
-    "Пока нет пользователей. Добавьте первого человека или компанию.",
-  "subjects.new": "Новый пользователь",
+    "Пока нет клиентов. Добавьте первого человека или компанию.",
+  "subjects.new": "Новый клиент",
   "subjects.col.name": "Имя",
   "subjects.col.kyc": "KYC",
   "subjects.col.wallets": "Кошельки",
@@ -292,9 +606,9 @@ export const ru: Record<MessageKey, string> = {
   "subjects.wallets.empty": "Кошельки не привязаны.",
   "subjects.wallets.attach": "Привязать кошелёк",
   "subjects.wallets.createInline": "Создать новый кошелёк",
-  "subjects.closeSubject": "Закрыть пользователя",
+  "subjects.closeSubject": "Закрыть клиента",
   "subjects.closeConfirm":
-    "Закрыть этого пользователя? Он останется в книге со статусом «закрыт».",
+    "Закрыть этого клиента? Он останется в книге со статусом «закрыт».",
   "subjects.notesHint":
     "Свободный текст: источник средств, комментарии. ИИ-инструменты могут редактировать этот раздел.",
   "subjects.otherFields": "Прочие поля",
@@ -313,7 +627,7 @@ export const ru: Record<MessageKey, string> = {
   "subjects.form.docNumber": "Номер документа",
   "subjects.form.docCountry": "Страна документа",
   "subjects.form.docExpires": "Срок документа",
-  "subjects.form.email": "Email",
+  "subjects.form.email": "Эл. почта",
   "subjects.form.phone": "Телефон",
   "subjects.form.address": "Адрес",
   "subjects.form.taxId": "ИНН",
@@ -326,19 +640,17 @@ export const ru: Record<MessageKey, string> = {
 
   "wallets.title": "Кошельки",
   "wallets.description":
-    "Один адрес в одной сети. Привяжите каждый к пользователю, который его контролирует.",
-  "wallets.empty": "Пока нет кошельков. Добавьте адрес.",
+    "Кошельки организации хранятся отдельно от кошельков клиентов. Кошельки клиента видны и на его странице.",
   "wallets.new": "Новый кошелёк",
   "wallets.col.address": "Адрес",
   "wallets.col.chain": "Сеть",
   "wallets.col.label": "Метка",
-  "wallets.col.subjects": "Пользователи",
+  "wallets.col.subjects": "Клиенты",
   "wallets.col.screening": "Скрининг",
   "wallets.unscreened": "Не проверен",
-  "wallets.filter.unlinkedOnly": "Кошельки без пользователя",
-  "wallets.tab.subjects": "Пользователи",
-  "wallets.subjects.empty": "Пользователь не привязан. Этот кошелёк — сирота.",
-  "wallets.subjects.attach": "Привязать пользователя",
+  "wallets.tab.subjects": "Клиенты",
+  "wallets.subjects.empty": "Этот кошелёк пока не привязан к клиенту.",
+  "wallets.subjects.attach": "Привязать клиента",
   "wallets.form.chain": "Сеть",
   "wallets.form.network": "Сеть (network)",
   "wallets.form.address": "Адрес",
@@ -347,6 +659,55 @@ export const ru: Record<MessageKey, string> = {
   "wallets.form.label": "Метка",
   "wallets.form.addressType": "Тип адреса",
   "wallets.shared": "Общий",
+  "wallets.search": "Поиск по адресу, метке или клиенту",
+  "wallets.owner.organization": "Организация",
+  "wallets.owner.customer": "Клиенты",
+  "wallets.owner.unassigned": "Без владельца",
+  "wallets.owner.organization.one": "Кошелёк организации",
+  "wallets.owner.customer.one": "Кошелёк клиента",
+  "wallets.owner.unassigned.one": "Владелец не указан",
+  "wallets.owner.organization.hint":
+    "Собственные адреса организации: казначейские, операционные и расчётные.",
+  "wallets.owner.customer.hint":
+    "Кошельки, принадлежащие клиентам. Каждый виден и на странице своего клиента.",
+  "wallets.owner.unassigned.hint":
+    "У этих кошельков пока нет владельца. Привяжите каждый к клиенту или отметьте как кошелёк организации.",
+  "wallets.owner.organization.empty":
+    "Кошельков организации пока нет. Добавьте адреса, которыми пользуется организация.",
+  "wallets.owner.customer.empty":
+    "Кошельков клиентов пока нет. Добавьте здесь или на странице клиента.",
+  "wallets.owner.unassigned.empty": "У всех кошельков есть владелец.",
+  "wallets.form.owner": "Чей это кошелёк?",
+  "wallets.form.ownerOrganizationHint":
+    "Собственный адрес организации. Он не привязывается к клиенту.",
+  "wallets.form.ownerCustomerHint":
+    "Адрес клиента. Он появится на странице этого клиента.",
+  "wallets.form.ownerLocked":
+    "Кошелёк привязан к клиенту. Чтобы сделать его кошельком организации, сначала отвяжите его.",
+  "wallets.form.customer": "Клиент",
+  "wallets.form.customerHint":
+    "Кошелёк будет привязан к этому клиенту как к владельцу.",
+  "wallets.form.customerLater": "Выбрать позже",
+  "wallets.markOrganization": "Отметить как кошелёк организации",
+  "tx.form.walletsOther": "Другие кошельки",
+  "subjects.search": "Поиск по имени, документу, телефону или адресу кошелька",
+  "tx.search": "Поиск по хешу, активу, клиенту или заметке",
+  "tx.filter.from": "С",
+  "tx.filter.to": "По",
+  "tx.filter.clearDates": "Сбросить даты",
+  "tx.form.startedAt": "Дата начала (необязательно)",
+  "tx.form.endedAt": "Дата окончания (необязательно)",
+  "tx.form.periodHint":
+    "Заполните, если сделка заняла больше одного шага: когда началась и когда завершилась.",
+  "tx.form.periodOrder": "Дата окончания не может быть раньше даты начала.",
+  "tx.detail.period": "Начало → окончание",
+  "update.required":
+    "Этот журнал сохранён более новой версией Open Dram. Обновите приложение, чтобы открыть его.",
+  "update.downloading": "Загружается обновление {version}… {percent}%",
+  "update.ready": "Обновление {version} готово.",
+  "update.install": "Перезапустить и установить",
+  "update.failed": "Не удалось загрузить обновление автоматически.",
+  "update.download": "Скачать с сайта",
 
   "tx.title": "Сделки",
   "tx.description":
@@ -359,7 +720,7 @@ export const ru: Record<MessageKey, string> = {
   "tx.col.qty": "Кол-во",
   "tx.col.price": "Цена",
   "tx.col.notional": "Объём",
-  "tx.col.subject": "Пользователь",
+  "tx.col.subject": "Клиент",
   "tx.col.settlement": "Расчёт",
   "tx.col.fee": "Комиссия",
   "tx.col.wallets": "Кошельки",
@@ -400,7 +761,7 @@ export const ru: Record<MessageKey, string> = {
   "tx.form.venue": "Площадка",
   "tx.form.onChain": "В блокчейне",
   "tx.form.txRef": "Хеш или ссылка",
-  "tx.form.primarySubject": "Основной пользователь",
+  "tx.form.primarySubject": "Основной клиент",
   "tx.form.primarySubjectHint": "Обязателен, кроме внутренних сделок.",
   "tx.form.counterparty": "Контрагент",
   "tx.form.fromWallet": "С кошелька",
@@ -409,8 +770,8 @@ export const ru: Record<MessageKey, string> = {
   "tx.form.saveDraft": "Сохранить черновик",
   "tx.form.post": "Провести",
   "tx.form.postHint":
-    "Проведение проверяет, связывает пользователя и кошельки и добавляет строку в хеш-цепочку.",
-  "tx.form.pickSubject": "Выберите пользователя…",
+    "Проведение проверяет, связывает клиента и кошельки и добавляет строку в хеш-цепочку.",
+  "tx.form.pickSubject": "Выберите клиента…",
   "tx.form.pickWallet": "Выберите кошелёк…",
   "tx.form.none": "Нет",
   "tx.detail.void": "Отменить",
@@ -428,7 +789,7 @@ export const ru: Record<MessageKey, string> = {
   "tx.detail.draft": "Черновик — ещё не проведён",
   "tx.detail.deleteDraft": "Удалить черновик",
   "tx.detail.editDraft": "Редактировать черновик",
-  "tx.detail.attachSubject": "Привязать пользователя",
+  "tx.detail.attachSubject": "Привязать клиента",
   "tx.detail.attachWallet": "Привязать кошелёк",
   "tx.status.draft": "Черновик",
   "tx.status.posted": "Проведена",
@@ -437,14 +798,16 @@ export const ru: Record<MessageKey, string> = {
 
   "cases.title": "Кейсы",
   "cases.description":
-    "Проверки, сигналы и заметки, которые комплаенс-офицер ведёт вручную.",
+    "Отклонённые KYC и сделки, не прошедшие проверку, автоматически открывают здесь кейс. Кейс можно открыть и вручную.",
   "cases.empty": "Кейсов нет. Откройте, когда что-то требует проверки.",
   "cases.new": "Новый кейс",
   "cases.form.title": "Заголовок",
   "cases.form.kind": "Тип",
   "cases.form.status": "Статус",
-  "cases.form.subject": "Пользователь",
+  "cases.form.subject": "Клиент",
   "cases.form.wallet": "Кошелёк",
+  "cases.form.tx": "Сделка",
+  "cases.openFor": "Открытые кейсы ({count})",
   "cases.col.title": "Заголовок",
   "cases.col.opened": "Открыт",
 
@@ -455,14 +818,14 @@ export const ru: Record<MessageKey, string> = {
   "exports.to": "По",
   "exports.scope": "Охват",
   "exports.scope.all": "Всё хранилище",
-  "exports.scope.subject": "Один пользователь",
+  "exports.scope.subject": "Один клиент",
   "exports.includeSeed": "Включить демо-строки",
   "exports.xlsx": "Экспорт XLSX",
   "exports.pdf": "Экспорт PDF-сводки",
   "exports.md": "Экспорт Markdown-пакета",
   "exports.done": "Сохранено: {path}",
   "exports.rows":
-    "{subjects} пользователей · {wallets} кошельков · {transactions} сделок · {links} связей",
+    "{subjects} клиентов · {wallets} кошельков · {transactions} сделок · {links} связей",
   "exports.folder": "Открыть папку экспорта",
 
   "settings.title": "Настройки",
@@ -472,8 +835,8 @@ export const ru: Record<MessageKey, string> = {
   "settings.org.locale": "Язык",
   "settings.org.timezone": "Часовой пояс",
   "settings.naming": "Названия",
-  "settings.naming.subject": "Пользователь",
-  "settings.naming.subjects": "Пользователи",
+  "settings.naming.subject": "Клиент",
+  "settings.naming.subjects": "Клиенты",
   "settings.naming.wallet": "Кошелёк",
   "settings.naming.wallets": "Кошельки",
   "settings.naming.transaction": "Сделка",
@@ -526,16 +889,6 @@ export const ru: Record<MessageKey, string> = {
   "settings.vault.reveal": "Показать в папке",
   "settings.vault.close": "Закрыть хранилище",
   "settings.vault.switch": "Открыть другое хранилище",
-  "settings.plan": "План",
-  "settings.plan.current": "Бесплатно · Open Dram",
-  "settings.plan.body":
-    "Всё в этом приложении бесплатно. Облачная синхронизация, дополнительные места и KYC / AML проверки будут по подписке.",
-  "settings.plan.upgrade": "Повысить план",
-  "settings.plan.adjust": "Изменить план",
-  "settings.plan.invite": "Пригласить участников",
-  "settings.connected": "Подключённое рабочее пространство",
-  "settings.connected.body":
-    "Войдите на сайте, чтобы включить синхронизацию. Пока недоступно.",
   "settings.account": "Аккаунт",
   "settings.account.guest": "Гость",
   "settings.account.registered": "Зарегистрированный аккаунт",
@@ -577,7 +930,7 @@ export const ru: Record<MessageKey, string> = {
   "help.ai.body2":
     "Направьте агента на папку хранилища. AGENTS.md, CLAUDE.md и локальный навык подхватываются в Claude Code, Codex, Cursor, Copilot, Gemini CLI и Grok.",
   "help.ai.allowed":
-    "Разрешено: создавать и обновлять описание пользователя (Markdown), предлагать новые записи файлом в proposals/.",
+    "Разрешено: создавать и обновлять описание клиента (Markdown), предлагать новые записи файлом в proposals/.",
   "help.ai.forbidden":
     "Запрещено: менять hash / prevHash, удалять audit/, править .index/, править установку приложения.",
   "help.ai.openHelp": "Открыть HELP/USING-WITH-AI.md",
@@ -611,9 +964,9 @@ export const ru: Record<MessageKey, string> = {
   "comingSoon.notify": "Сообщить, когда будет готово",
 
   "attach.title": "Привязать",
-  "attach.subjectToWallet": "Привязать пользователя к этому кошельку",
-  "attach.walletToSubject": "Привязать кошелёк к этому пользователю",
-  "attach.subjectToTx": "Привязать пользователя к этой сделке",
+  "attach.subjectToWallet": "Привязать клиента к этому кошельку",
+  "attach.walletToSubject": "Привязать кошелёк к этому клиенту",
+  "attach.subjectToTx": "Привязать клиента к этой сделке",
   "attach.walletToTx": "Привязать кошелёк к этой сделке",
   "attach.role": "Роль",
   "attach.side": "Сторона",
@@ -623,27 +976,27 @@ export const ru: Record<MessageKey, string> = {
   "palette.actions": "Действия",
   "palette.recent": "Результаты",
 
-  "tour.step1.title": "Эта папка — ваша книга",
+  "tour.step1.title": "Текущий журнал",
   "tour.step1.body":
-    "Имя хранилища и значок офлайн. Всё лежит в папке, которой владеете вы.",
-  "tour.step2.title": "Пользователи",
+    "Здесь видно, какой журнал открыт. Нажмите на название, чтобы сменить хранилище.",
+  "tour.step2.title": "Клиенты",
   "tour.step2.body": "Ваша KYC-книга: люди и компании.",
-  "tour.step3.title": "Демо-пользователь",
-  "tour.step3.body": "Файлы и кошельки — во вкладках пользователя.",
+  "tour.step3.title": "Демо-клиент",
+  "tour.step3.body": "Файлы и кошельки — во вкладках клиента.",
   "tour.step4.title": "Привяжите второй кошелёк",
   "tour.step4.body": "Один человек может контролировать много адресов.",
   "tour.step5.title": "Сделки",
   "tour.step5.body": "Отфильтруйте книгу по этому человеку.",
   "tour.step6.title": "Одна сделка",
-  "tour.step6.body":
-    "Пользователь и кошельки от/на, в хеш-цепочке после проведения.",
+  "tour.step6.body": "Клиент и кошельки от/на, в хеш-цепочке после проведения.",
   "tour.step7.title": "Экспорт",
   "tour.step7.body": "XLSX, PDF и Markdown-пакеты в exports/.",
   "tour.step8.title": "С ИИ-инструментами",
   "tour.step8.body":
     "Как Claude, Codex или Grok могут читать и предлагать правки файлов хранилища.",
-  "tour.step9.title": "План",
-  "tour.step9.body": "Повышение плана и приглашения открывают сайт. Скоро.",
+  "tour.step9.title": "Работайте вместе",
+  "tour.step9.body":
+    "Подключите Supabase или откройте приглашение коллеги. Здесь же владелец приглашает участников и управляет доступом.",
   "tour.next": "Далее",
   "tour.prev": "Назад",
   "tour.done": "Готово",
@@ -684,7 +1037,47 @@ export const ru: Record<MessageKey, string> = {
 
   "engine.crashed":
     "Движок перезапустился. Если повторяется, закройте и откройте хранилище снова.",
+  "desktop.back": "Назад",
+  "desktop.forward": "Вперёд",
+  "switcher.label": "Сменить хранилище или пространство",
+  "switcher.local": "На этом компьютере",
+  "switcher.vaults": "Хранилища на этом компьютере",
+  "switcher.workspaces": "Командные пространства",
+  "switcher.openFolder": "Открыть папку хранилища…",
+  "switcher.start": "Все хранилища и пространства",
+  "firstRun.recentWorkspace": "Командное пространство",
+  "setup.resume.title": "Завершите настройку «{name}»",
+  "setup.resume.connect":
+    "Данные команды и проект сохранены. Чтобы продолжить, вставьте токен доступа Supabase.",
+  "setup.resume.activate":
+    "Проект подключён. Задайте пароль владельца, чтобы открыть пространство.",
+  "setup.resume.continue": "Продолжить настройку",
+  "setup.resume.discard": "Отменить",
+  "workspace.resumeExpired":
+    "Ссылка активации истекла или уже использована. Вставьте токен доступа ещё раз, чтобы получить новую. Данные команды и проекта сохранены.",
+  "vault.delete.action": "Удалить хранилище…",
+  "vault.delete.title": "Удалить «{name}»?",
+  "vault.delete.body":
+    "Папка хранилища будет перемещена в Корзину. Её можно восстановить оттуда, пока Корзина не очищена.",
+  "vault.delete.bodyUpload":
+    "Сначала Open Dram загрузит это хранилище в командное пространство «{workspace}», затем переместит папку в Корзину. Если загрузка не завершится, ничего не удалится.",
+  "vault.delete.bodyArchived":
+    "Это хранилище уже загрузили в командное пространство, поэтому изменения с тех пор загрузить нельзя. Папка будет перемещена в Корзину, откуда её можно восстановить.",
+  "vault.delete.open":
+    "Это хранилище сейчас открыто. Сначала оно будет закрыто.",
+  "vault.delete.confirm": "Удалить хранилище",
+  "vault.delete.confirmUpload": "Загрузить и удалить",
+  "vault.delete.uploading": "Загрузка…",
+  "vault.delete.deleting": "Удаление…",
+  "vault.delete.done": "«{name}» перемещено в Корзину.",
+  "vault.delete.doneUpload":
+    "«{name}» загружено в {workspace} и перемещено в Корзину.",
+  "vault.delete.blocked":
+    "В «{name}» есть изменения, которые командное пространство не может принять: у команды уже есть более новые записи. Ничего не удалено. Сделайте резервную копию папки или оставьте её.",
+  "vault.delete.signIn":
+    "Сначала войдите в «{workspace}» на этом компьютере, чтобы загрузить хранилище. Ничего не удалено.",
   ...kycRu,
   ...opsRu,
+  ...dealRu,
   "deeplink.opened": "Хранилище открыто по ссылке.",
 };

@@ -1,10 +1,10 @@
 import { Input } from "../../components/controls";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useI18n } from "@apollo/kit";
 import { PageHeader } from "../../components/PageHeader";
 import { Button } from "@/components/ui/button";
 import { call } from "../../lib/casp";
-import { useOp } from "../../lib/store";
+import { useOp, useApp } from "../../lib/store";
 import { useRouter } from "../../lib/router";
 import { listHref } from "../../lib/workspace-href";
 import {
@@ -23,13 +23,21 @@ import { fmtDate, fmtDateTime, formatMinor } from "../../lib/format";
 import { enumLabel } from "../../i18n";
 import { TransactionForm } from "./TransactionForm";
 import { RiskFactors } from "./RiskFactors";
+import { OpenCases } from "../../components/OpenCases";
 import { RiskAssessments } from "../../components/risk";
 import { ExportMenu } from "../../components/exports";
+import { DEAL_LEDGER_KEYS } from "@apollo/engine/deal";
+import { DealForm } from "./deal/DealForm";
+import { DealDetail } from "./deal/DealDetail";
+import { DealOperational } from "./deal/DealOperational";
+import { dealAssetLabel } from "./deal/deal-format";
 
 const KNOWN_TX_KEYS = new Set([
   "id",
   "schemaVersion",
   "localNo",
+  "orderId",
+  "orderRole",
   "status",
   "bookedAt",
   "valueAt",
@@ -72,15 +80,27 @@ const KNOWN_TX_KEYS = new Set([
   "calcRateDate",
   "calcRateId",
   "txRateNum",
+  "startedAt",
+  "endedAt",
+  "deal",
+  "operational",
 ]);
+/** A deal row shows its economics from `deal`; the mirrored fields are noise. */
+const KNOWN_DEAL_TX_KEYS = new Set([...KNOWN_TX_KEYS, ...DEAL_LEDGER_KEYS]);
 
 // ---- detail -----------------------------------------------------------------
 
 export function TransactionDetail({ id }: { id: string }) {
   const { t } = useI18n();
+  const mayReview = useApp().workspace?.profile.role !== "operator";
   const locale = useLocale();
   const { route, navigate } = useRouter();
   const { data, error, reload } = useOp(() => call("tx.get", { id }), [id]);
+  const kytRef = useRef<HTMLDivElement>(null);
+  const focusKyt = route.query.get("tab") === "kyt" && !!data;
+  useEffect(() => {
+    if (focusKyt) kytRef.current?.scrollIntoView({ block: "start" });
+  }, [focusKyt]);
   const [voiding, setVoiding] = useState(false);
   const [adjusting, setAdjusting] = useState(false);
   const [reason, setReason] = useState("");
@@ -124,16 +144,38 @@ export function TransactionDetail({ id }: { id: string }) {
             </>
           }
         />
+        {data.deal ? <DealDetail deal={data.deal} /> : null}
       </div>
     );
   }
-  if (adjusting) return <TransactionForm adjustOf={data} />;
+  if (adjusting && mayReview)
+    return data.deal ? (
+      <DealForm adjustOf={data} />
+    ) : (
+      <TransactionForm adjustOf={data} />
+    );
   const tx = data;
   const canReplace =
+    mayReview &&
     (tx.status === "posted" || tx.status === "adjustment") &&
     !tx.replacedById &&
     !tx.seed;
   const rows: [string, React.ReactNode][] = [
+    ...(tx.orderId
+      ? [
+          [
+            t("orders.col.order"),
+            <button
+              type="button"
+              key="order"
+              className="text-primary hover:underline"
+              onClick={() => navigate("/orders/" + tx.orderId)}
+            >
+              {t("orders.title")} ↗
+            </button>,
+          ] as [string, React.ReactNode],
+        ]
+      : []),
     [t("common.status"), <Pill key="s" kind="tx" value={tx.status} />],
     [
       t("tx.form.bookedAt"),
@@ -141,111 +183,133 @@ export function TransactionDetail({ id }: { id: string }) {
         {fmtDateTime(tx.bookedAt, locale)}
       </span>,
     ],
+    ...(tx.startedAt || tx.endedAt
+      ? ([
+          [
+            t("tx.detail.period"),
+            <span key="p" className="num">
+              {tx.startedAt ? fmtDateTime(tx.startedAt, locale) : "…"} →{" "}
+              {tx.endedAt ? fmtDateTime(tx.endedAt, locale) : "…"}
+            </span>,
+          ],
+        ] as [string, React.ReactNode][])
+      : []),
     [
       t("tx.form.direction"),
       `${enumLabel(tx.direction, locale)} · ${enumLabel(tx.kind, locale)}`,
     ],
-    [
-      t("tx.form.asset"),
-      <span key="a" className="mono">
-        {tx.asset}
-        {tx.assetOut ? ` → ${tx.assetOut}` : ""}
-      </span>,
-    ],
-    ...(tx.network
-      ? ([
+    // A deal row shows these from its deal block below the header instead.
+    ...(tx.deal
+      ? []
+      : ([
           [
-            t("tx.form.network"),
-            <span key="nw" className="mono">
-              {tx.network}
+            t("tx.form.asset"),
+            <span key="a" className="mono">
+              {tx.asset}
+              {tx.assetOut ? ` → ${tx.assetOut}` : ""}
             </span>,
           ],
-        ] as [string, React.ReactNode][])
-      : []),
-    [t("tx.form.qty"), <Money key="q" value={tx.qty} />],
-    ...(tx.qtyOut
-      ? ([[t("tx.form.qtyOut"), <Money key="qo" value={tx.qtyOut} />]] as [
-          string,
-          React.ReactNode,
-        ][])
-      : []),
-    [t("tx.form.price"), <Money key="p" value={tx.price} ccy={tx.quoteCcy} />],
-    ...(tx.calcRateNum
-      ? ([
+          ...(tx.network
+            ? ([
+                [
+                  t("tx.form.network"),
+                  <span key="nw" className="mono">
+                    {enumLabel(tx.network, locale)}
+                  </span>,
+                ],
+              ] as [string, React.ReactNode][])
+            : []),
+          [t("tx.form.qty"), <Money key="q" value={tx.qty} />],
+          ...(tx.qtyOut
+            ? ([
+                [t("tx.form.qtyOut"), <Money key="qo" value={tx.qtyOut} />],
+              ] as [string, React.ReactNode][])
+            : []),
           [
-            t("tx.form.calcRate"),
-            <span key="cr" className="num">
-              {tx.calcRateNum} AMD
-              <span className="text-muted-foreground text-xs">
-                {" "}
-                · {fmtDate(tx.calcRateDate, locale)}
+            t("tx.form.price"),
+            <Money key="p" value={tx.price} ccy={tx.quoteCcy} />,
+          ],
+          ...(tx.calcRateNum
+            ? ([
+                [
+                  t("tx.form.calcRate"),
+                  <span key="cr" className="num">
+                    {tx.calcRateNum} AMD
+                    <span className="text-muted-foreground text-xs">
+                      {" "}
+                      · {fmtDate(tx.calcRateDate, locale)}
+                    </span>
+                  </span>,
+                ],
+              ] as [string, React.ReactNode][])
+            : []),
+          ...(tx.txRateNum
+            ? ([
+                [
+                  t("tx.form.txRate"),
+                  <span key="tr" className="num">
+                    {tx.txRateNum} AMD
+                  </span>,
+                ],
+              ] as [string, React.ReactNode][])
+            : []),
+          [
+            t("tx.form.notional"),
+            <Money key="n" value={tx.notionalQuote} ccy={tx.quoteCcy} />,
+          ],
+          [
+            t("tx.form.feeBlock"),
+            tx.feeAmountMinor != null ? (
+              <span key="fb" className="num">
+                {formatMinor(
+                  tx.feeAmountMinor,
+                  tx.feeDecimals ?? 0,
+                  tx.feeAsset,
+                )}
+                {tx.feeType ? ` · ${enumLabel(tx.feeType, locale)}` : ""}
+                {tx.vatAmountMinor != null
+                  ? ` · ${t("tx.form.vatShort")} ${formatMinor(tx.vatAmountMinor, tx.feeDecimals ?? 0, tx.feeAsset)}`
+                  : ""}
               </span>
-            </span>,
+            ) : (
+              <Money key="f" value={tx.fee} ccy={tx.feeCcy} />
+            ),
           ],
-        ] as [string, React.ReactNode][])
-      : []),
-    ...(tx.txRateNum
-      ? ([
-          [
-            t("tx.form.txRate"),
-            <span key="tr" className="num">
-              {tx.txRateNum} AMD
-            </span>,
-          ],
-        ] as [string, React.ReactNode][])
-      : []),
-    [
-      t("tx.form.notional"),
-      <Money key="n" value={tx.notionalQuote} ccy={tx.quoteCcy} />,
-    ],
-    [
-      t("tx.form.feeBlock"),
-      tx.feeAmountMinor != null ? (
-        <span key="fb" className="num">
-          {formatMinor(tx.feeAmountMinor, tx.feeDecimals ?? 0, tx.feeAsset)}
-          {tx.feeType ? ` · ${enumLabel(tx.feeType, locale)}` : ""}
-          {tx.vatAmountMinor != null
-            ? ` · ${t("tx.form.vatShort")} ${formatMinor(tx.vatAmountMinor, tx.feeDecimals ?? 0, tx.feeAsset)}`
-            : ""}
-        </span>
-      ) : (
-        <Money key="f" value={tx.fee} ccy={tx.feeCcy} />
-      ),
-    ],
-    ...(tx.providedAsset
-      ? ([
-          [
-            t("tx.form.provided"),
-            <span key="pr" className="num">
-              {formatMinor(
-                tx.providedAmountMinor,
-                tx.providedDecimals ?? 0,
-                tx.providedAsset,
-              )}
-              {tx.providedRail
-                ? ` · ${enumLabel(tx.providedRail, locale)}`
-                : ""}
-            </span>,
-          ],
-        ] as [string, React.ReactNode][])
-      : []),
-    ...(tx.disbursedAsset
-      ? ([
-          [
-            t("tx.form.disbursed"),
-            <span key="ds" className="num">
-              {formatMinor(
-                tx.disbursedAmountMinor,
-                tx.disbursedDecimals ?? 0,
-                tx.disbursedAsset,
-              )}
-              {tx.disbursedRail
-                ? ` · ${enumLabel(tx.disbursedRail, locale)}`
-                : ""}
-            </span>,
-          ],
-        ] as [string, React.ReactNode][])
-      : []),
+          ...(tx.providedAsset
+            ? ([
+                [
+                  t("tx.form.provided"),
+                  <span key="pr" className="num">
+                    {formatMinor(
+                      tx.providedAmountMinor,
+                      tx.providedDecimals ?? 0,
+                      tx.providedAsset,
+                    )}
+                    {tx.providedRail
+                      ? ` · ${enumLabel(tx.providedRail, locale)}`
+                      : ""}
+                  </span>,
+                ],
+              ] as [string, React.ReactNode][])
+            : []),
+          ...(tx.disbursedAsset
+            ? ([
+                [
+                  t("tx.form.disbursed"),
+                  <span key="ds" className="num">
+                    {formatMinor(
+                      tx.disbursedAmountMinor,
+                      tx.disbursedDecimals ?? 0,
+                      tx.disbursedAsset,
+                    )}
+                    {tx.disbursedRail
+                      ? ` · ${enumLabel(tx.disbursedRail, locale)}`
+                      : ""}
+                  </span>,
+                ],
+              ] as [string, React.ReactNode][])
+            : []),
+        ] as [string, React.ReactNode][])),
     [
       t("tx.form.settlement"),
       `${enumLabel(tx.settlement, locale)} · ${enumLabel(tx.venue, locale)}${tx.onChain ? ` · ${t("tx.form.onChain")}` : ""}`,
@@ -268,7 +332,7 @@ export function TransactionDetail({ id }: { id: string }) {
       ) : tx.kind === "internal" ? (
         enumLabel("internal", locale)
       ) : (
-        <span className="text-warning-foreground">—</span>
+        <span className="text-warning-text">—</span>
       ),
     ],
     [
@@ -374,7 +438,11 @@ export function TransactionDetail({ id }: { id: string }) {
   return (
     <div className="mx-auto max-w-3xl p-6" data-tour="tx-detail">
       <PageHeader
-        title={`#${tx.localNo} · ${enumLabel(tx.direction, locale)} ${tx.qty} ${tx.asset}`}
+        title={
+          tx.deal
+            ? `#${tx.localNo} · ${enumLabel(tx.direction, locale)} · ${dealAssetLabel(tx.deal, t)}`
+            : `#${tx.localNo} · ${enumLabel(tx.direction, locale)} ${tx.qty} ${tx.asset}`
+        }
         description={tx.id}
         actions={
           <>
@@ -400,6 +468,18 @@ export function TransactionDetail({ id }: { id: string }) {
           </>
         }
       />
+      <OpenCases txId={tx.id} />
+      {tx.deal ? (
+        <>
+          <DealOperational
+            tx={tx}
+            readOnly={tx.seed || tx.status === "void" || !!tx.replacedById}
+            exportFailed={route.query.get("export") === "failed"}
+            onChanged={reload}
+          />
+          <DealDetail deal={tx.deal} />
+        </>
+      ) : null}
       <dl className="border-border bg-card grid grid-cols-[180px_1fr] gap-x-4 gap-y-2 rounded-md border p-4 text-sm">
         {rows.map(([k, v], i) => (
           <div key={`${k}-${i}`} className="contents">
@@ -411,17 +491,19 @@ export function TransactionDetail({ id }: { id: string }) {
       <OtherFields
         entries={otherFields(
           tx as unknown as Record<string, unknown>,
-          KNOWN_TX_KEYS,
+          tx.deal ? KNOWN_DEAL_TX_KEYS : KNOWN_TX_KEYS,
         )}
       />
       {tx.status !== "void" ? (
         <>
-          <RiskFactors txId={tx.id} readOnly={tx.seed} />
+          <div ref={kytRef}>
+            <RiskFactors txId={tx.id} readOnly={tx.seed || !mayReview} />
+          </div>
           <div className="mt-6">
             <RiskAssessments
               targetKind="tx"
               targetId={tx.id}
-              readOnly={tx.seed}
+              readOnly={tx.seed || !mayReview}
             />
           </div>
         </>

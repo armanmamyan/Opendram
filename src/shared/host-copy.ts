@@ -4,12 +4,56 @@
  * its own `t()` strings when it opens a dialog.
  */
 const copy = {
+  "menu.undo": { hy: "Հետարկել", ru: "Отменить", en: "Undo" },
+  "menu.redo": { hy: "Վերականգնել", ru: "Повторить", en: "Redo" },
+  "menu.cut": { hy: "Կտրել", ru: "Вырезать", en: "Cut" },
+  "menu.copy": { hy: "Պատճենել", ru: "Копировать", en: "Copy" },
+  "menu.paste": { hy: "Տեղադրել", ru: "Вставить", en: "Paste" },
+  "menu.selectAll": {
+    hy: "Ընտրել բոլորը",
+    ru: "Выделить всё",
+    en: "Select all",
+  },
+  "menu.zoomIn": { hy: "Խոշորացնել", ru: "Увеличить", en: "Zoom in" },
+  "menu.zoomOut": { hy: "Փոքրացնել", ru: "Уменьшить", en: "Zoom out" },
+  "menu.resetZoom": {
+    hy: "Իրական չափ",
+    ru: "Исходный масштаб",
+    en: "Actual size",
+  },
+  "menu.togglefullscreen": {
+    hy: "Ամբողջ էկրանով",
+    ru: "Полноэкранный режим",
+    en: "Toggle full screen",
+  },
+  "menu.help": { hy: "Օգնություն", ru: "Помощь", en: "Help" },
+  "menu.windowMenu": { hy: "Պատուհան", ru: "Окно", en: "Window" },
+  "menu.close": {
+    hy: "Փակել պատուհանը",
+    ru: "Закрыть окно",
+    en: "Close window",
+  },
+  "menu.quit": {
+    hy: "Դուրս գալ Open Dram-ից",
+    ru: "Выйти из Open Dram",
+    en: "Quit Open Dram",
+  },
+  "menu.about": {
+    hy: "Open Dram-ի մասին",
+    ru: "Об Open Dram",
+    en: "About Open Dram",
+  },
+  "menu.hide": {
+    hy: "Թաքցնել Open Dram-ը",
+    ru: "Скрыть Open Dram",
+    en: "Hide Open Dram",
+  },
   "menu.file": { hy: "Ֆայլ", ru: "Файл", en: "File" },
   "menu.newRecord": { hy: "Նոր գրառում", ru: "Новая запись", en: "New record" },
   "menu.newUser": {
-    hy: "Նոր օգտատեր",
-    ru: "Новый пользователь",
-    en: "New user",
+    hy: "Նոր հաճախորդ",
+    ru: "Новый клиент",
+    en: "New customer",
   },
   "menu.openVault": {
     hy: "Բացել պահոցը…",
@@ -28,19 +72,19 @@ const copy = {
     ru: "Палитра команд",
     en: "Command palette",
   },
-  "menu.users": { hy: "Օգտատերեր", ru: "Пользователи", en: "Users" },
+  "menu.users": { hy: "Հաճախորդներ", ru: "Клиенты", en: "Customers" },
   "menu.wallets": { hy: "Դրամապանակներ", ru: "Кошельки", en: "Wallets" },
   "menu.transactions": { hy: "Գործարքներ", ru: "Сделки", en: "Transactions" },
   "menu.cases": { hy: "Դեպքեր", ru: "Кейсы", en: "Cases" },
   "menu.orders": {
-    hy: "Հաճախորդի պատվերներ",
+    hy: "Ընթացիկ գործարքներ",
     ru: "Заказы клиентов",
     en: "Client orders",
   },
   "menu.rates": { hy: "ԿԲ փոխարժեքներ", ru: "Курсы ЦБ", en: "CBA rates" },
   "menu.settings": { hy: "Կարգավորումներ…", ru: "Настройки…", en: "Settings…" },
   "menu.tour": {
-    hy: "Ցուցադրել շրջայցը",
+    hy: "Ծանոթանալ հավելվածին",
     ru: "Показать обзор",
     en: "Show product tour",
   },
@@ -81,12 +125,12 @@ const copy = {
     en: "Open vault from link",
   },
   "dialog.linkMessage": {
-    hy: "Հղումը խնդրում է Open Dram-ին բացել պահոցի թղթապանակ։",
+    hy: "Բացե՞լ հղման մեջ նշված պահոցի թղթապանակը։",
     ru: "Ссылка просит Open Dram открыть папку хранилища.",
     en: "A link asked Open Dram to open a vault folder.",
   },
   "dialog.linkDetail": {
-    hy: "{path}\n\nՇարունակեք միայն եթե դուք եք սկսել սա և վստահում եք թղթապանակին։ Այժմ բաց պահոցը կփակվի։",
+    hy: "{path}\n\nՇարունակեք միայն այն դեպքում, եթե ինքներդ եք բացել հղումը և վստահում եք դրա աղբյուրին։ Ընթացիկ պահոցը կփակվի։",
     ru: "{path}\n\nПродолжайте, только если это начали вы и доверяете папке. Сейчас открытое хранилище будет закрыто.",
     en: "{path}\n\nOnly continue if you started this and trust the folder. The vault that is open now will be closed.",
   },

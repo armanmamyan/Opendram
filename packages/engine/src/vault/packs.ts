@@ -18,7 +18,7 @@ import { exists } from "./fs.ts";
 import { parseYaml, stringifyYaml } from "./frontmatter.ts";
 
 export const KERNEL_ID = "_kernel";
-export const LEGACY_DEFAULT_ID = "AM-2026";
+export const DEFAULT_PACK_ID = "AM-2026";
 export const GENERIC_ID = "GENERIC";
 export const CUSTOM_ID = "CUSTOM";
 
@@ -164,6 +164,22 @@ interface RawPackDoc {
     };
   };
   customFields?: unknown;
+}
+
+// Serverless builds embed the shipped YAML. Local vaults use the desktop resources.
+declare const __OPENDRAM_PACKS__: Readonly<Record<string, string>>;
+const embeddedPacks =
+  typeof __OPENDRAM_PACKS__ === "undefined" ? undefined : __OPENDRAM_PACKS__;
+
+async function shippedYaml(id: string): Promise<string> {
+  if (embeddedPacks) {
+    const yaml = embeddedPacks[`${id}.yaml`];
+    if (yaml !== undefined) return yaml;
+  } else {
+    const file = path.join(packsDir(), `${id}.yaml`);
+    if (await exists(file)) return fs.readFile(file, "utf8");
+  }
+  throw new EngineError("PACK_NOT_FOUND", { detail: id });
 }
 
 function packsDir(): string {
@@ -315,15 +331,20 @@ function deepMergePack(base: RawPackDoc, over: RawPackDoc): RawPackDoc {
 export { deepMergePack as deepMerge, toResolved };
 
 export async function listShippedPacks(): Promise<PackMetadata[]> {
-  const dir = packsDir();
-  const ids: string[] = [];
-  for (const entry of await fs.readdir(dir, { withFileTypes: true })) {
-    if (!entry.isFile() || !entry.name.endsWith(".yaml")) continue;
-    if (entry.name.startsWith("_") || entry.name.includes(".template"))
-      continue;
-    ids.push(entry.name.slice(0, -".yaml".length));
-  }
-  ids.sort();
+  const names = embeddedPacks
+    ? Object.keys(embeddedPacks)
+    : (await fs.readdir(packsDir(), { withFileTypes: true }))
+        .filter((entry) => entry.isFile())
+        .map((entry) => entry.name);
+  const ids = names
+    .filter(
+      (name) =>
+        name.endsWith(".yaml") &&
+        !name.startsWith("_") &&
+        !name.includes(".template"),
+    )
+    .map((name) => name.slice(0, -".yaml".length))
+    .sort();
   const out: PackMetadata[] = [];
   for (const id of ids) {
     try {
@@ -338,10 +359,7 @@ export async function listShippedPacks(): Promise<PackMetadata[]> {
 
 async function readShippedRaw(id: string): Promise<RawPackDoc> {
   validatePackId(id);
-  const file = path.join(packsDir(), `${id}.yaml`);
-  if (!(await exists(file)))
-    throw new EngineError("PACK_NOT_FOUND", { detail: id });
-  const doc = parseYaml(await fs.readFile(file, "utf8")) as RawPackDoc;
+  const doc = parseYaml(await shippedYaml(id)) as RawPackDoc;
   if (!doc || typeof doc !== "object")
     throw new EngineError("PACK_INVALID", { detail: id });
   if (typeof doc.id !== "string" || doc.id !== id)
@@ -366,8 +384,7 @@ async function readShippedRaw(id: string): Promise<RawPackDoc> {
 
 export async function readShippedPack(id: string): Promise<RawPackDoc> {
   if (id === KERNEL_ID) {
-    const file = path.join(packsDir(), `${KERNEL_ID}.yaml`);
-    const doc = parseYaml(await fs.readFile(file, "utf8")) as RawPackDoc;
+    const doc = parseYaml(await shippedYaml(KERNEL_ID)) as RawPackDoc;
     if (typeof doc.version === "string") doc.version = Number(doc.version);
     if (typeof doc.version !== "number" || !Number.isInteger(doc.version))
       doc.version = 1;
@@ -621,12 +638,12 @@ export async function resolveInitialPack(
 
 export async function resolvePack(
   paths: Pick<VaultPaths, "packYaml" | "fieldsYaml" | "customPackYaml">,
-  configPack: { id: string; version: number; overridesPath: string } | null,
+  configPack: { id: string; version: number; overridesPath: string },
   overrides: PackOverride,
   locale: Locale,
 ): Promise<PackResolved> {
   const snapshot = await readSnapshot(paths);
-  const activeId = snapshot?.id ?? configPack?.id ?? LEGACY_DEFAULT_ID;
+  const activeId = snapshot?.id ?? configPack.id;
   if (activeId === CUSTOM_ID)
     return toResolved(await composeActivePack(paths, CUSTOM_ID));
   if (snapshot) {
@@ -636,7 +653,7 @@ export async function resolvePack(
       deepMergePack(mergedDoc, packDocFromOverrides(overrides)),
     );
   }
-  const id = configPack?.id ?? LEGACY_DEFAULT_ID;
+  const id = configPack.id;
   const shipped = await readShippedRaw(id).catch(() => {
     throw new EngineError("PACK_NOT_FOUND", { detail: id });
   });

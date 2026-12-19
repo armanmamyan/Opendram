@@ -43,7 +43,7 @@ test("Mac and Windows use their own exact primary modifier", () => {
     "Mod+Comma",
   );
 });
-test("defaults, overrides, disabling, and malformed legacy values", () => {
+test("defaults, overrides, disabling, and malformed values", () => {
   assert.equal(resolveShortcuts().palette, "Mod+K");
   assert.equal(
     resolveShortcuts({ palette: "Mod+Shift+P" }).palette,
@@ -106,7 +106,7 @@ test("preferences persist on disk and native menu uses saved bindings", () => {
   const palette = items.find((item) => item.label === "Command palette");
   assert.equal(palette.accelerator, "CmdOrCtrl+Shift+P");
   assert.equal(
-    items.find((item) => item.label === "New user").accelerator,
+    items.find((item) => item.label === "New customer").accelerator,
     undefined,
   );
   assert.equal(
@@ -160,4 +160,18 @@ test("unpackaged builds expose Inspect Element", async () => {
   inspect.click();
   assert.equal(contents.opened, false);
   app.isPackaged = true;
+});
+
+test("native editing and help actions follow the selected desktop language", () => {
+  for (const [locale, edit, copy, help] of [
+    ["hy", "Խմբագրել", "Պատճենել", "Օգնություն"],
+    ["ru", "Правка", "Копировать", "Помощь"],
+    ["en", "Edit", "Copy", "Help"],
+  ]) {
+    settings().set({ locale });
+    installMenu(() => null);
+    const menu = template.find((item) => item.label === edit);
+    assert.equal(menu.submenu.find((item) => item.role === "copy").label, copy);
+    assert.equal(template.find((item) => item.role === "help").label, help);
+  }
 });

@@ -61,7 +61,7 @@ export function WorkspaceAiSection() {
           value={group}
           onValueChange={(next) => setGroup(next as Group)}
         >
-          <SelectOption value="subjects">{t("nav.users")}</SelectOption>
+          <SelectOption value="subjects">{t("nav.subjects")}</SelectOption>
           <SelectOption value="wallets">{t("nav.wallets")}</SelectOption>
           <SelectOption value="cases">{t("nav.cases")}</SelectOption>
         </SelectField>

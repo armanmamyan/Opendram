@@ -100,6 +100,16 @@ export const ERROR_MESSAGES = {
     ru: "Цепочка сделок нарушена. Файлы были изменены вне приложения.",
     en: "The transaction hash chain is broken. Files were edited outside the app.",
   },
+  WALLET_HAS_CUSTOMERS: {
+    hy: "Այս դրամապանակը կցված է հաճախորդի։ Նախ անջատեք այն հաճախորդից, ապա նշեք որպես կազմակերպության դրամապանակ։",
+    ru: "Этот кошелёк привязан к клиенту. Сначала отвяжите его, затем отметьте как кошелёк организации.",
+    en: "This wallet is attached to a customer. Detach it first, then mark it as an organization wallet.",
+  },
+  WALLET_IS_ORGANIZATION: {
+    hy: "Սա կազմակերպության դրամապանակ է և չի կարող կցվել հաճախորդի։",
+    ru: "Это кошелёк организации, его нельзя привязать к клиенту.",
+    en: "This is an organization wallet, so it cannot be attached to a customer.",
+  },
   KYC_NOT_APPROVED: {
     hy: "Հաճախորդի KYC-ն հաստատված չէ։ Գործարքը հնարավոր չէ հաստատել։",
     ru: "KYC клиента не одобрен. Провести сделку нельзя.",
@@ -125,11 +135,6 @@ export const ERROR_MESSAGES = {
     ru: "Цепочка событий KYC нарушена. Файлы были изменены вне приложения.",
     en: "The KYC event chain is broken. Files were edited outside the app.",
   },
-  VAULT_MIGRATION_FAILED: {
-    hy: "Պահոցը հնարավոր չեղավ թարմացնել նոր ձևաչափի։ Պահուստային պատճենը պահպանված է .bak-ում։",
-    ru: "Не удалось обновить хранилище до нового формата. Резервная копия сохранена в .bak.",
-    en: "The vault could not be upgraded to the new format. A backup is kept in .bak.",
-  },
   RATE_MISSING: {
     hy: "Այս օրվա համար ԿԲ հաշվարկային փոխարժեք մուտքագրված չէ։ Ավելացրեք այն «Փոխարժեքներ» էջում։",
     ru: "Расчётный курс ЦБ на эту дату не введён. Добавьте его на странице «Курсы».",
@@ -146,7 +151,7 @@ export const ERROR_MESSAGES = {
     en: "This risk form is not valid.",
   },
   ORDER_TRANSITION_INVALID: {
-    hy: "Պատվերը հնարավոր չէ տեղափոխել այս կարգավիճակին։",
+    hy: "Ընթացիկ գործարքը հնարավոր չէ տեղափոխել այս կարգավիճակին։",
     ru: "Заказ нельзя перевести в этот статус.",
     en: "This order cannot move to that status.",
   },

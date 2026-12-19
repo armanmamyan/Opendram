@@ -5,12 +5,13 @@ import { Dashboard } from "../screens/Dashboard";
 import { Exports } from "../screens/Exports";
 import { Help } from "../screens/Help";
 import { Rates } from "../screens/Rates";
-import { OrderDetail, OrdersList } from "../screens/Orders";
+import { OrdersWorkspace } from "../screens/Orders/OrdersWorkspace";
 import { Settings } from "../screens/Settings";
+import { TeamPage } from "../screens/Workspace/TeamPage";
 import { SubjectDetail, SubjectsList } from "../screens/Subjects";
 import {
+  NewTransaction,
   TransactionDetail,
-  TransactionForm,
   TransactionsList,
 } from "../screens/Transactions";
 import { WalletDetail, WalletsList } from "../screens/Wallets";
@@ -38,21 +39,23 @@ export function Screen() {
         />
       );
     case "transactions":
+      // New transaction takes the whole workspace: the deal form needs room
+      // for its live summary beside the form.
+      if (id === "new")
+        return (
+          <NewTransaction
+            key={[
+              route.query.get("draft"),
+              route.query.get("order"),
+              route.query.get("ledger"),
+            ].join("|")}
+          />
+        );
       return (
         <RecordWorkspace
           base="/transactions"
-          wide={id === "new"}
           list={<TransactionsList />}
-          detail={
-            id === "new" ? (
-              <TransactionForm
-                key={route.query.get("draft") ?? "new"}
-                draftId={route.query.get("draft") ?? undefined}
-              />
-            ) : id ? (
-              <TransactionDetail key={id} id={id} />
-            ) : undefined
-          }
+          detail={id ? <TransactionDetail key={id} id={id} /> : undefined}
         />
       );
     case "cases":
@@ -66,19 +69,15 @@ export function Screen() {
     case "rates":
       return <Rates />;
     case "orders":
-      return (
-        <RecordWorkspace
-          base="/orders"
-          list={<OrdersList />}
-          detail={id ? <OrderDetail key={id} id={id} /> : undefined}
-        />
-      );
+      return <OrdersWorkspace />;
     case "exports":
       return <Exports />;
     case "settings":
       return <Settings />;
     case "help":
       return <Help />;
+    case "team":
+      return <TeamPage />;
     default:
       return <Dashboard />;
   }

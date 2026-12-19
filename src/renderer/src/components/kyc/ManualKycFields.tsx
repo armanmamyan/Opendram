@@ -1,3 +1,4 @@
+import { useApp } from "../../lib/store";
 import { useI18n } from "@apollo/kit";
 import { AML_STATUSES, DOC_TYPES } from "@apollo/engine/schema";
 import { Textarea } from "@/components/ui/textarea";
@@ -23,6 +24,7 @@ export function ManualKycFields({
 }) {
   const { t } = useI18n();
   const locale = useLocale();
+  const operator = useApp().workspace?.profile.role === "operator";
   const set = <K extends keyof ManualKycValue>(k: K, v: ManualKycValue[K]) =>
     onChange({ ...value, [k]: v });
   const id = (k: string) => `${idPrefix}-${k}`;
@@ -32,20 +34,26 @@ export function ManualKycFields({
         <EnumSelect
           id={id("status")}
           value={value.kycStatus}
-          values={MANUAL_DECISIONS}
+          values={operator ? ["pending", "need_docs"] : MANUAL_DECISIONS}
           onChange={(v) => v && set("kycStatus", v)}
           locale={locale}
         />
       </Field>
-      <Field label={t("kyc.manual.aml")} htmlFor={id("aml")}>
-        <EnumSelect
-          id={id("aml")}
-          value={value.amlStatus}
-          values={AML_STATUSES}
-          onChange={(v) => v && set("amlStatus", v)}
-          locale={locale}
-        />
-      </Field>
+      {operator ? (
+        <p className="text-muted-foreground self-end text-xs">
+          {t("workspace.kycOperator")}
+        </p>
+      ) : (
+        <Field label={t("kyc.manual.aml")} htmlFor={id("aml")}>
+          <EnumSelect
+            id={id("aml")}
+            value={value.amlStatus}
+            values={AML_STATUSES}
+            onChange={(v) => v && set("amlStatus", v)}
+            locale={locale}
+          />
+        </Field>
+      )}
       <Field label={t("kyc.manual.docType")} htmlFor={id("docType")}>
         <EnumSelect
           id={id("docType")}

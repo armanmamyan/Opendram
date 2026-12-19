@@ -50,6 +50,7 @@ const blockedOps = new Set([
   "vault.open",
   "vault.close",
   "vault.recent",
+  "vault.localUser.set",
   "interest.upgrade.set",
   "seed.install",
   "seed.remove",
@@ -60,6 +61,7 @@ const blockedOps = new Set([
   "export.pdf",
   "export.md",
   "export.dossierPdf",
+  "export.instructionPdf",
   "proposal.list",
   "proposal.apply",
   "proposal.dismiss",
@@ -68,10 +70,31 @@ const blockedOps = new Set([
   "sync.pull",
 ]);
 
+// Keep the workspace row stable across all queries in one request. Independent
+// readers can share a lock, but changes to membership or records must wait.
+export function readOnlyRequest(body: Record<string, unknown>) {
+  switch (body.action) {
+    case "profile":
+    case "roster":
+    case "snapshot":
+    case "ai.snapshot":
+    case "backup":
+      return true;
+    case "ledger":
+      return (
+        typeof body.op === "string" &&
+        isKnownOp(body.op) &&
+        !MUTATING_OPS.has(body.op)
+      );
+    default:
+      return false;
+  }
+}
+
 export async function readRecords(sql: Sql): Promise<VaultRecord[]> {
   return await sql<
     VaultRecord[]
-  >`select name, content from opendram.vault_records order by name`;
+  >`select name, content from opendram.vault_records where name <> 'subjects/AGENTS.md' order by name`;
 }
 
 export async function saveRecords(
@@ -85,10 +108,13 @@ export async function saveRecords(
     previous.delete(name);
     return different;
   });
-  if (previous.size)
-    await sql`delete from opendram.vault_records where name in ${sql([...previous.keys()])}`;
-  if (changed.length)
-    await sql`insert into opendram.vault_records ${sql(changed, "name", "content")}
+  // Bound the number of parameters even on a large initial import.
+  const removed = [...previous.keys()];
+  const batch = 1000;
+  for (let i = 0; i < removed.length; i += batch)
+    await sql`delete from opendram.vault_records where name in ${sql(removed.slice(i, i + batch))}`;
+  for (let i = 0; i < changed.length; i += batch)
+    await sql`insert into opendram.vault_records ${sql(changed.slice(i, i + batch), "name", "content")}
       on conflict (name) do update set content = excluded.content`;
 }
 
@@ -108,7 +134,11 @@ export async function snapshot(
         )
       )
         records.push(...(await snapshot(root, name)));
-    } else if (entry.isFile() && isVaultRecord(name)) {
+    } else if (
+      entry.isFile() &&
+      name !== "subjects/AGENTS.md" &&
+      isVaultRecord(name)
+    ) {
       records.push({
         name,
         content: await readFile(path.join(root, name), "utf8"),
@@ -119,7 +149,7 @@ export async function snapshot(
 }
 
 export async function withLedger<T>(
-  records: VaultRecord[],
+  records: VaultRecord[] | null,
   actor: string,
   name: string,
   run: (engine: Engine) => Promise<T>,
@@ -128,13 +158,16 @@ export async function withLedger<T>(
   const folder = path.join(root, "workspace.opendram");
   const engine = new Engine({ actor });
   try {
-    for (const record of records) {
+    // Only initialization passes null. Missing rows must never create a fresh ledger.
+    if (records && !records.some(({ name }) => name === "vault.yaml"))
+      fail(409, "INVALID_STORED_RECORD");
+    for (const record of records ?? []) {
       if (!isVaultRecord(record.name)) fail(500, "INVALID_STORED_RECORD");
       const target = path.join(folder, record.name);
       await mkdir(path.dirname(target), { recursive: true });
       await writeFile(target, record.content);
     }
-    const result = records.length
+    const result = records
       ? await engine.invoke("vault.open", { path: folder })
       : await engine.invoke("vault.create", {
           name: "workspace",
@@ -142,7 +175,31 @@ export async function withLedger<T>(
           displayName: name,
           locale: "en",
         });
-    if (!result.ok) fail(409, result.code);
+    if (!result.ok) {
+      if (result.code === "INTERNAL") {
+        // Engine details can contain file paths and record contents. Only log
+        // recognized runtime failures, never the original exception text.
+        // The Edge runtime blocks some Deno APIs outright ("Deno.chmod is
+        // blocklisted"). Report which one, without echoing the message.
+        const blocked = result.detail?.match(
+          /\bDeno\.(\w+) is blocklisted\b/,
+        )?.[1];
+        const reason = blocked
+          ? `blocklisted:${blocked}`
+          : result.detail?.match(
+              /\b(ENOENT|EACCES|EPERM|ENOSPC|ENOTSUP|EROFS|NotCapable|NotSupported|PermissionDenied|hostname|rename|mkdir|readdir|writeFile|readFile)\b/,
+            )?.[0];
+        console.error("Workspace engine failure", {
+          operation: records ? "vault.open" : "vault.create",
+          reason: reason ?? "unknown",
+        });
+        fail(
+          500,
+          records ? "WORKSPACE_ERROR" : "WORKSPACE_INITIALIZATION_FAILED",
+        );
+      }
+      fail(409, result.code);
+    }
     if (!result.data.chainOk || !result.data.kycChainOk)
       fail(409, "WORKSPACE_CHAIN_BROKEN");
     return await run(engine);
@@ -156,7 +213,7 @@ export async function withLedger<T>(
 }
 
 export async function initializeLedger(sql: Sql, actor: string, name: string) {
-  await withLedger([], actor, name, async (engine) => {
+  await withLedger(null, actor, name, async (engine) => {
     await saveRecords(sql, [], await snapshot(engine.current!.paths.root));
   });
   await sql`update opendram.workspace set initialized = true, revision = 1`;
@@ -230,7 +287,7 @@ export async function dispatchLedger(
         // eslint-disable-next-line @typescript-eslint/no-explicit-any -- op payloads are untyped here
         const edit = payload as Record<string, any> | undefined;
         const id = edit?.[kind]?.id;
-        if (typeof id === "string" && edit?.expectedRevision !== undefined) {
+        if (typeof id === "string") {
           const state = engine.current!.state;
           const records =
             kind === "subject"
@@ -238,8 +295,40 @@ export async function dispatchLedger(
               : kind === "wallet"
                 ? state.wallets
                 : state.cases;
-          if (records.get(id)?.meta.rev !== edit.expectedRevision)
+          if (
+            edit?.expectedRevision === undefined ||
+            records.get(id)?.meta.rev !== edit.expectedRevision
+          )
             fail(409, "WORKSPACE_CHANGED");
+        }
+      }
+      if (op === "order.assign") {
+        const target = (payload as { operatorId?: unknown } | null)?.operatorId;
+        if (typeof target === "string") {
+          const [active] =
+            await sql`select user_id from opendram.members where active and user_id = ${uuid(target)}`;
+          if (!active) fail(409, "MEMBER_NOT_FOUND");
+        }
+      }
+      if (op === "tx.draft.save" || op === "tx.post" || op === "tx.adjust") {
+        // A deal's Operator is an active member, named as the members table
+        // has them. An adjustment may keep the operator the row already had.
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any -- op payloads are untyped here
+        const input = payload as Record<string, any> | undefined;
+        const deal = (op === "tx.adjust" ? input?.changes : input?.tx)?.deal;
+        const operator = deal?.operator;
+        const target = operator?.id;
+        if (typeof target === "string") {
+          const current =
+            op === "tx.adjust" && typeof input?.id === "string"
+              ? engine.current!.state.txs.get(input.id)?.deal?.operator?.id
+              : undefined;
+          if (target !== current) {
+            const [member] =
+              await sql`select email from opendram.members where active and user_id = ${uuid(target)}`;
+            if (!member) fail(409, "MEMBER_NOT_FOUND");
+            operator.name = member!.email;
+          }
         }
       }
       const response = await engine.invoke(op as OpName, payload as never);
@@ -253,6 +342,12 @@ export async function dispatchLedger(
           records,
           await snapshot(engine.current!.paths.root),
         );
+      if (op === "order.queue") {
+        // Assignment needs only active identities, never the owner-only roster or invites.
+        const operators =
+          await sql`select user_id as id, email as name from opendram.members where active order by email`;
+        return { ok: true, data: { ...(response.data as object), operators } };
+      }
       if (op === "org.update") {
         const name = engine.current!.config.org.displayName;
         if (!name.trim() || name.length > 120) fail(400, "INVALID_NAME");
@@ -261,7 +356,13 @@ export async function dispatchLedger(
       if (op === "vault.stat" || op === "org.update") {
         return {
           ok: true,
-          data: { ...engine.current!.stat(), path: "", hostedLinked: true },
+          data: {
+            ...engine.current!.stat(),
+            path: "",
+            hostedLinked: true,
+            // Workspace members pick their operator; no local account here.
+            localUser: null,
+          },
         };
       }
       return response;

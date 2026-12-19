@@ -1,12 +1,10 @@
 /**
  * Locked enums for casp-vault/1. These are the product standard for the CASP
- * book (see CASP-Vault-Implementation-Plan §4). Do not add values without
- * bumping `SCHEMA_VERSION` and adding a migration.
+ * book (see CASP-Vault-Implementation-Plan §4). Once vaults exist, changing
+ * values means bumping `SCHEMA_VERSION` and migrating them.
  */
 
-export const SCHEMA_VERSION = 2 as const;
-/** Every record schema version this engine can still read (v1 is migrated on open). */
-export const READABLE_SCHEMA_VERSIONS = [1, 2] as const;
+export const SCHEMA_VERSION = 1 as const;
 export const VAULT_FORMAT = "casp-vault" as const;
 export const PROTOCOL_VERSION = "casp.engine.v1" as const;
 export const DEFAULT_TIMEZONE = "Asia/Yerevan" as const;
@@ -49,15 +47,6 @@ export const KYC_STATUSES = [
   "overridden",
 ] as const;
 export type KycStatus = (typeof KYC_STATUSES)[number];
-
-/** schema v1 → v2 (see vault/migrate.ts). */
-export const LEGACY_KYC_STATUS_MAP: Record<string, KycStatus> = {
-  missing: "not_started",
-  collected: "pending",
-  verified: "approved",
-  failed: "rejected",
-  expired: "expired",
-};
 
 /** How a new user gets KYC. Stored as the vault default in config/kyc.yaml. */
 export const KYC_METHODS = ["sumsub", "manual", "skip"] as const;
@@ -200,6 +189,8 @@ export const TX_DIRECTIONS = [
   "fee",
   "adjustment",
   "other",
+  /** A customer pays for named services; no crypto moves. */
+  "consultancy",
 ] as const;
 export type TxDirection = (typeof TX_DIRECTIONS)[number];
 
@@ -327,8 +318,15 @@ export const RISK_QUESTION_TYPES = [
 ] as const;
 export type RiskQuestionType = (typeof RISK_QUESTION_TYPES)[number];
 
-/** Client pre-orders: demand the desk records before it has the liquidity. */
-export const ORDER_SIDES = ["buy", "sell"] as const;
+/** Direction from the customer's perspective. */
+export const ORDER_SIDES = [
+  "buy",
+  "sell",
+  "exchange",
+  "transfer_in",
+  "transfer_out",
+  "consultancy",
+] as const;
 export type OrderSide = (typeof ORDER_SIDES)[number];
 export const ORDER_STATUSES = [
   "requested",
@@ -339,6 +337,71 @@ export const ORDER_STATUSES = [
   "cancelled",
 ] as const;
 export type OrderStatus = (typeof ORDER_STATUSES)[number];
+
+/** Deal block (schema/deal.ts). Types are from the customer's perspective. */
+export const DEAL_TYPES = ["buy", "sell", "exchange", "consultancy"] as const;
+export type DealType = (typeof DEAL_TYPES)[number];
+
+/** Common valuation currency of a deal. Both use 2 minor decimals. */
+export const DEAL_VALUATION_CCYS = ["AMD", "USD"] as const;
+export type DealValuationCcy = (typeof DEAL_VALUATION_CCYS)[number];
+
+/** Where a crypto movement (or the fiat leg) is settled. */
+export const DEAL_DESTINATION_KINDS = [
+  "customer_account",
+  "company_account",
+  "customer_wallet",
+  "company_wallet",
+] as const;
+export type DealDestinationKind = (typeof DEAL_DESTINATION_KINDS)[number];
+
+/** Fiat leg destination: who holds the account the money goes to. */
+export const DEAL_FIAT_DESTINATIONS = [
+  "customer_account",
+  "company_account",
+] as const;
+export type DealFiatDestination = (typeof DEAL_FIAT_DESTINATIONS)[number];
+
+/** Fiat payment method: every existing provided and disbursed rail. */
+export const DEAL_FIAT_METHODS = [
+  "bank_transfer",
+  "cash_desk",
+  "card",
+  "crypto_in",
+  "stablecoin",
+  "other",
+  "onchain",
+  "internal_ledger",
+] as const satisfies readonly (ProvidedRail | DisbursedRail)[];
+export type DealFiatMethod = (typeof DEAL_FIAT_METHODS)[number];
+
+export const COMMISSION_MODES = ["fixed", "percent"] as const;
+export type CommissionMode = (typeof COMMISSION_MODES)[number];
+
+/** Per-movement settlement after posting (transactions/events.jsonl). */
+export const MOVEMENT_SETTLEMENT_STATUSES = [
+  "pending",
+  "settled",
+  "failed",
+] as const;
+export type MovementSettlementStatus =
+  (typeof MOVEMENT_SETTLEMENT_STATUSES)[number];
+
+/** Derived over all movements of one transaction. */
+export const TX_SETTLEMENT_OVERALL = [
+  "none",
+  "partial",
+  "settled",
+  "failed",
+] as const;
+export type TxSettlementOverall = (typeof TX_SETTLEMENT_OVERALL)[number];
+
+export const TX_EVENT_TYPES = [
+  "signature.set",
+  "settlement.updated",
+  "document.exported",
+] as const;
+export type TxEventType = (typeof TX_EVENT_TYPES)[number];
 
 export const CASE_STATUSES = [
   "open",
@@ -372,5 +435,7 @@ export const ID_PREFIXES = {
   kyt: "KYT",
   riskAssessment: "RAS",
   order: "ORD",
+  /** transactions/events.jsonl */
+  txEvent: "TEV",
 } as const;
 export type IdEntity = keyof typeof ID_PREFIXES;

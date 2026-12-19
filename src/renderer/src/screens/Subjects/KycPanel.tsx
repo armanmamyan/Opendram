@@ -29,7 +29,7 @@ import type { SumsubOutcome } from "../../../../shared/host-ops";
 export function KycPanel({ subject }: { subject: Subject }) {
   const { t } = useI18n();
   const locale = useLocale();
-  const { settings } = useApp();
+  const { settings, workspace } = useApp();
   const { route, setQuery } = useRouter();
   const id = subject.id;
   const { data: cfg } = useKycConfig();
@@ -231,7 +231,7 @@ export function KycPanel({ subject }: { subject: Subject }) {
 
       {!readOnly ? (
         <div className="flex flex-wrap gap-2">
-          {isSumsub && current ? (
+          {isSumsub && current && (!workspace || canOverride) ? (
             <Button
               size="sm"
               variant="outline"
@@ -303,7 +303,11 @@ export function KycPanel({ subject }: { subject: Subject }) {
       ) : null}
       {isSumsub && !approved ? (
         <p className="text-muted-foreground text-xs">
-          {t("kyc.panel.fetchHint")}
+          {t(
+            workspace && !canOverride
+              ? "workspace.kycOperator"
+              : "kyc.panel.fetchHint",
+          )}
         </p>
       ) : null}
 
@@ -330,7 +334,7 @@ export function KycPanel({ subject }: { subject: Subject }) {
                   </span>
                   {status ? <span>→ {enumLabel(status, locale)}</span> : null}
                   <span className="text-muted-foreground ml-auto">
-                    {enumLabel(e.actorRole, locale)}
+                    {t(`workspace.role.${e.actorRole}`)}
                   </span>
                 </li>
               );

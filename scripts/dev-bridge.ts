@@ -96,6 +96,7 @@ async function hostOp(
         apiUrl: "",
         telemetryAvailable: false,
         privacyUrl: null,
+        downloadUrl: null,
       };
     case "host.settings.get":
       return {
@@ -242,6 +243,17 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
         displayName: stat.displayName,
         lastOpenedAt: new Date().toISOString(),
       });
+    }
+    // Like main: a vault with a local account acts in that account's role.
+    if (
+      (result as { ok: boolean }).ok &&
+      (op === "vault.open" ||
+        op === "vault.create" ||
+        op === "vault.localUser.set")
+    ) {
+      const role = (result as { data: { localUser?: { role: string } | null } })
+        .data.localUser?.role;
+      if (role) Object.assign(settings, { deskRole: role });
     }
     if (op === "vault.recent") result = { ok: true, data: recents };
   } else {

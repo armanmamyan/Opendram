@@ -15,7 +15,7 @@ import {
   ShieldCheck,
   Trash2,
 } from "lucide-react";
-import type { MessageKey } from "../i18n";
+import { packLabel, type MessageKey } from "../i18n";
 import { call, errorText, isElectron } from "../lib/casp";
 import { useApp, useOp } from "../lib/store";
 import { useRouter } from "../lib/router";
@@ -52,7 +52,7 @@ const REGULATION_LINKS: [MessageKey, string][] = [
 export function Help() {
   const { t, locale } = useI18n();
   const { vault, pack, host, update, workspace } = useApp();
-  const { route } = useRouter();
+  const { route, navigate } = useRouter();
   const startTour = useTour();
   const startKycTour = useKycTour();
   const [removing, setRemoving] = useState(false);
@@ -86,6 +86,25 @@ export function Help() {
         </div>
       </section>
 
+      {isElectron && (
+        <section className="border-border bg-card rounded-lg border p-4 text-sm">
+          <SectionTitle>{t("workspace.title")}</SectionTitle>
+          <ol className="text-muted-foreground my-3 list-decimal space-y-2 pl-5">
+            {["connect", "invite", "join", "work"].map((key) => (
+              <li key={key}>{t(`workspace.guide.${key}`)}</li>
+            ))}
+          </ol>
+          <Button variant="outline" onClick={() => navigate("/team")}>
+            {t(
+              workspace
+                ? workspace.profile.role === "owner"
+                  ? "workspace.team"
+                  : "workspace.details"
+                : "workspace.start",
+            )}
+          </Button>
+        </section>
+      )}
       <section id="kyc">
         <div className="border-border bg-card flex flex-wrap items-center gap-3 rounded-md border p-4">
           <ShieldCheck className="text-muted-foreground size-5" aria-hidden />
@@ -170,7 +189,7 @@ export function Help() {
                 {"\n"}codex --cd "{vault?.path ?? "/path/to/MyDesk.opendram"}"
               </pre>
               <pre className="bg-muted mono overflow-auto rounded-md p-3 text-xs">
-                <strong>Grok / other</strong>
+                <strong>{t("help.ai.other")}</strong>
                 {"\n"}
                 {t("help.ai.grokOpen")}
                 {"\n"}
@@ -276,28 +295,30 @@ export function Help() {
         )}
       </section>
 
-      <section>
-        <SectionTitle>{t("help.dataModel")}</SectionTitle>
-        {pack ? (
-          <p className="text-muted-foreground mb-2 text-xs">
-            {pack.id} · v{pack.version} · {pack.jurisdiction} —{" "}
-            {t("help.dataModel.hint")}
-          </p>
-        ) : null}
-        <div className="border-border bg-card flex flex-wrap items-center gap-3 rounded-md border p-4 text-sm">
-          <BookOpen className="text-muted-foreground size-5" aria-hidden />
-          <span className="flex-1">HELP/DATA-MODEL.md</span>
-          {isElectron ? (
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => void openInVault("HELP/DATA-MODEL.md")}
-            >
-              {t("common.open")}
-            </Button>
+      {!workspace && (
+        <section>
+          <SectionTitle>{t("help.dataModel")}</SectionTitle>
+          {pack ? (
+            <p className="text-muted-foreground mb-2 text-xs">
+              {packLabel(pack.id, locale)} · v{pack.version} —{" "}
+              {t("help.dataModel.hint")}
+            </p>
           ) : null}
-        </div>
-      </section>
+          <div className="border-border bg-card flex flex-wrap items-center gap-3 rounded-md border p-4 text-sm">
+            <BookOpen className="text-muted-foreground size-5" aria-hidden />
+            <span className="flex-1">HELP/DATA-MODEL.md</span>
+            {isElectron ? (
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => void openInVault("HELP/DATA-MODEL.md")}
+              >
+                {t("common.open")}
+              </Button>
+            ) : null}
+          </div>
+        </section>
+      )}
 
       <section>
         <SectionTitle>{t("help.regulation")}</SectionTitle>
@@ -330,7 +351,9 @@ export function Help() {
         <div className="border-border bg-card mb-2 flex items-center gap-3 rounded-md border p-4">
           <div>
             <BrandLogo className="mb-2 w-44" />
-            <p className="text-muted-foreground text-xs">{t("app.local")}</p>
+            <p className="text-muted-foreground text-xs">
+              {t(workspace ? "workspace.title" : "app.local")}
+            </p>
           </div>
         </div>
         <dl className="border-border bg-card grid grid-cols-[200px_1fr] gap-x-4 gap-y-1.5 rounded-md border p-4 text-sm">
@@ -373,15 +396,35 @@ export function Help() {
               {t("help.about.updateNone")}
             </span>
           ) : null}
-          {update.state === "downloading" ? (
+          {update.state === "downloading" || update.state === "available" ? (
             <span className="text-muted-foreground num text-xs">
-              {update.percent ?? 0}%
+              {t("update.downloading", {
+                version: update.version ?? "",
+                percent: update.percent ?? 0,
+              })}
             </span>
+          ) : null}
+          {update.state === "error" ? (
+            <span className="text-muted-foreground text-xs">
+              {t("update.failed")}
+            </span>
+          ) : null}
+          {host?.downloadUrl &&
+          (update.state === "error" || update.state === "unsupported") ? (
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() =>
+                void call("host.openExternal", { url: host.downloadUrl! })
+              }
+            >
+              {t("update.download")}
+            </Button>
           ) : null}
         </div>
       </section>
 
-      {vault ? (
+      {vault && !workspace ? (
         <section>
           <div className="border-border bg-card flex flex-wrap items-center gap-3 rounded-md border p-4 text-sm">
             <Trash2 className="text-muted-foreground size-5" aria-hidden />

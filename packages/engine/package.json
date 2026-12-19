@@ -9,6 +9,7 @@
     ".": "./src/index.ts",
     "./protocol": "./src/protocol/index.ts",
     "./schema": "./src/schema/index.ts",
+    "./deal": "./src/deal/index.ts",
     "./serve": "./src/protocol/serve.ts",
     "./kyc": "./src/kyc/index.ts"
   },

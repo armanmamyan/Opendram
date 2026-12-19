@@ -1,4 +1,3 @@
-import { preserveUserData } from "./user-data.ts";
 import { BrowserWindow, app, dialog } from "electron";
 import { AuthManager } from "./auth.ts";
 import { EngineHost } from "./engine-host.ts";
@@ -21,11 +20,9 @@ import { WorkspaceArtifacts } from "./workspace/artifacts.ts";
 import { WorkspaceManager } from "./workspace/manager.ts";
 import { createMainWindow } from "./window.ts";
 
-preserveUserData();
-
 // Must match electron-builder.yml appId or Windows treats the running
 // window as a separate app from the Start Menu / desktop shortcut.
-if (process.platform === "win32") app.setAppUserModelId("am.apollo.regtech");
+if (process.platform === "win32") app.setAppUserModelId("io.opendram.desktop");
 
 // A second launch only forwards its argv to the first instance; it must not
 // fork an engine or open a window of its own.

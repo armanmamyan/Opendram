@@ -6,8 +6,7 @@ import path from "node:path";
  * Provider keys (Sumsub app token + secret) for BYOK integrations. Encrypted
  * with the OS keychain via Electron safeStorage and stored in userData —
  * never in the vault folder, never in the ledger, never sent to the renderer.
- * Unlike tokens.ts there is no plaintext fallback: without OS encryption we
- * refuse to store API keys at all.
+ * Without OS encryption we refuse to store API keys at all.
  */
 export interface ProviderSecret {
   appToken: string;

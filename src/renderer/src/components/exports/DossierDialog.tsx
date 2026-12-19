@@ -370,7 +370,7 @@ export function DossierDialog({
 
           {result ? (
             <div
-              className="border-border bg-muted/30 rounded-md border px-3 py-2 text-sm"
+              className="border-border flex flex-col items-start gap-2 bg-muted/30 rounded-md border px-3 py-2 text-sm"
               role="status"
             >
               <p className="font-medium">{t("export.saved")}</p>
