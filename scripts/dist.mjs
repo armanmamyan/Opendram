@@ -20,6 +20,7 @@
  *   Windows signing, optional: WIN_CSC_LINK or CSC_LINK (+ password)
  */
 import { spawnSync } from "node:child_process";
+import { existsSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { loadEnv } from "electron-vite";
@@ -63,6 +64,26 @@ for (const name of ["MAIN_VITE_API_URL", "MAIN_VITE_WEB_ORIGIN"]) {
 const updateUrl = env.OPENDRAM_UPDATE_URL?.trim() ?? "";
 if (!isHttps(updateUrl))
   problems.push("OPENDRAM_UPDATE_URL must be the https update feed.");
+// APPLE_API_KEY is the path of the .p8 key. A path that no longer resolves
+// only fails at the notarize step, after the whole build, so check it here.
+// A key of the same id kept in the local notarization/ folder is used instead.
+if (forMac && has("APPLE_API_KEY") && !existsSync(env.APPLE_API_KEY.trim())) {
+  const localKey = path.join(
+    appDir,
+    "notarization",
+    `AuthKey_${env.APPLE_API_KEY_ID?.trim()}.p8`,
+  );
+  if (existsSync(localKey)) {
+    warnings.push(
+      `APPLE_API_KEY points to a missing file (${env.APPLE_API_KEY}). Using ${path.relative(appDir, localKey)} instead.`,
+    );
+    env.APPLE_API_KEY = process.env.APPLE_API_KEY = localKey;
+  } else {
+    problems.push(
+      `APPLE_API_KEY points to a file that does not exist (${env.APPLE_API_KEY}).`,
+    );
+  }
+}
 if (
   forMac &&
   !has("APPLE_API_KEY", "APPLE_API_KEY_ID", "APPLE_API_ISSUER") &&

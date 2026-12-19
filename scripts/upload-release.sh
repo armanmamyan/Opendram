@@ -13,6 +13,10 @@
 # Order: installers and blockmaps, then latest*.yml (installed apps start
 # updating the moment those land), then the fixed website download names.
 # Mac-only or Windows-only builds upload whatever is in the folder.
+#
+# macOS and Windows are checked separately: a platform whose version is
+# already on R2 is skipped, so the other one can be released later from the
+# same folder. The run fails only when there is nothing new to upload.
 set -euo pipefail
 
 app_dir="$(cd "$(dirname "$0")/.." && pwd)"
@@ -42,41 +46,91 @@ dest="s3://$R2_BUCKET${R2_PREFIX:+/$R2_PREFIX}"
 version=$(node -p "require('$app_dir/package.json').version")
 cd "$dir"
 shopt -s nullglob
-installers=(*"$version"*.dmg *"$version"*.zip *"$version"*.exe)
-manifests=()
-for f in latest.yml latest-mac.yml; do
-  [ -f "$f" ] || continue
-  # A leftover manifest from an older build would point apps at old files.
-  if ! grep -qx "version: $version" "$f"; then
-    echo "$f is not for $version ($(head -1 "$f")). Rebuild or delete it." >&2
-    exit 1
-  fi
-  manifests+=("$f")
-done
-if [ ${#installers[@]} -eq 0 ] || [ ${#manifests[@]} -eq 0 ]; then
-  echo "No $version installers or latest*.yml in $dir. Run yarn dist:mac / dist:win first." >&2
-  exit 1
-fi
 
-# A published version is immutable: users may already have it.
-key="${R2_PREFIX:+$R2_PREFIX/}${installers[0]}"
-if out=$(aws s3api head-object --bucket "$R2_BUCKET" --key "$key" --endpoint-url "$endpoint" 2>&1); then
-  echo "$version is already on R2 ($key). Bump package.json and rebuild." >&2
-  exit 1
-elif ! grep -qE "404|Not Found" <<<"$out"; then
+# 0 when the key is on R2, 1 when it is not. Anything else stops the upload.
+on_r2() {
+  local out
+  if out=$(aws s3api head-object --bucket "$R2_BUCKET" \
+    --key "${R2_PREFIX:+$R2_PREFIX/}$1" --endpoint-url "$endpoint" 2>&1); then
+    return 0
+  fi
+  if grep -qE "404|Not Found" <<<"$out"; then return 1; fi
   echo "Could not reach R2: $out" >&2
   exit 1
+}
+
+upload=()    # installers of the platforms to publish
+manifests=() # their latest*.yml
+published=() # platform names, for the messages
+skipped=()
+
+# plan <platform> <manifest> <installer>...
+# Queues one platform's files, or skips the platform when this version of it
+# is already published. Each platform is decided on its own, so macOS and
+# Windows can be released in separate runs from the same folder.
+plan() {
+  local label=$1 manifest=$2 remote=""
+  shift 2
+  if [ $# -eq 0 ] && [ ! -f "$manifest" ]; then return 0; fi # not built
+  # A leftover manifest from an older build would point apps at old files.
+  if [ -f "$manifest" ] && ! grep -qx "version: $version" "$manifest"; then
+    echo "$manifest is not for $version ($(head -1 "$manifest")). Rebuild or delete it." >&2
+    exit 1
+  fi
+  if [ $# -eq 0 ] || [ ! -f "$manifest" ]; then
+    echo "The $label build in $dir is incomplete: the $version installers and $manifest go together. Rebuild." >&2
+    exit 1
+  fi
+
+  if ! on_r2 "$1"; then
+    upload+=("$@")
+    manifests+=("$manifest")
+    published+=("$label")
+    return 0
+  fi
+
+  # A published version is immutable: users may already have it.
+  if on_r2 "$manifest"; then
+    remote=$(aws s3 cp "$dest/$manifest" - --endpoint-url "$endpoint")
+  fi
+  if ! grep -qx "version: $version" <<<"$remote"; then
+    echo "$label $version installers are on R2, but $manifest there is not for $version: an earlier upload stopped partway, or a newer version is live. Bump package.json and rebuild." >&2
+    exit 1
+  fi
+  if [ "$remote" = "$(cat "$manifest")" ]; then
+    echo "Skipping $label: $version is already on R2."
+  else
+    echo "Skipping $label: $version is already on R2 from a different build. The published files stay as they are."
+  fi
+  skipped+=("$label")
+}
+
+mac_files=(*"$version"*.dmg *"$version"*-mac.zip)
+win_files=(*"$version"*.exe)
+plan macOS latest-mac.yml ${mac_files[@]+"${mac_files[@]}"}
+plan Windows latest.yml ${win_files[@]+"${win_files[@]}"}
+
+if [ ${#upload[@]} -eq 0 ]; then
+  if [ ${#skipped[@]} -gt 0 ]; then
+    echo "Nothing to upload: $version is already on R2 (${skipped[*]}). Bump package.json and rebuild." >&2
+  else
+    echo "No $version installers or latest*.yml in $dir. Run yarn dist:mac / dist:win first." >&2
+  fi
+  exit 1
 fi
 
-echo "Uploading $version from $dir to $dest"
+echo "Uploading $version (${published[*]}) from $dir to $dest"
 
 # R2 answers AccessDenied when the token is read-only or for another bucket.
 trap 'echo "If that says AccessDenied: the R2 token needs Object Read & Write on bucket $R2_BUCKET." >&2' ERR
 
-for f in "${installers[@]}" *"$version"*.blockmap; do
-  aws s3 cp "$f" "$dest/$f" \
-    --cache-control "public, max-age=31536000, immutable" \
-    --endpoint-url "$endpoint"
+for f in "${upload[@]}"; do
+  for part in "$f" "$f.blockmap"; do
+    [ -f "$part" ] || continue
+    aws s3 cp "$part" "$dest/$part" \
+      --cache-control "public, max-age=31536000, immutable" \
+      --endpoint-url "$endpoint"
+  done
 done
 
 for f in "${manifests[@]}"; do
@@ -87,14 +141,17 @@ for f in "${manifests[@]}"; do
 done
 
 link() {
-  [ -f "$1" ] || return 0
   aws s3 cp "$1" "$dest/$2" \
     --cache-control "public, max-age=300" \
     --content-disposition "attachment; filename=\"$1\"" \
     --endpoint-url "$endpoint"
 }
-link "Open Dram-$version-arm64.dmg" Open-Dram-mac-arm64.dmg
-link "Open Dram-$version-x64.dmg" Open-Dram-mac-x64.dmg
-link "Open Dram-Setup-$version.exe" Open-Dram-Setup.exe
+for f in "${upload[@]}"; do
+  case "$f" in
+    "Open Dram-$version-arm64.dmg") link "$f" Open-Dram-mac-arm64.dmg ;;
+    "Open Dram-$version-x64.dmg") link "$f" Open-Dram-mac-x64.dmg ;;
+    "Open Dram-Setup-$version.exe") link "$f" Open-Dram-Setup.exe ;;
+  esac
+done
 
-echo "Done: $version is live."
+echo "Done: $version is live (${published[*]})."

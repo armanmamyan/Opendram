@@ -122,11 +122,3 @@ Installed apps check 15 seconds after launch and every 4 hours, download in the 
   git tag -d desktop-v0.1.3
   git push origin :refs/tags/desktop-v0.1.3
   ```
-
-- **Bad release already out?** Ship a fix as the next version. To pause the rollout meanwhile, re-upload the previous release's `latest.yml` / `latest-mac.yml` from that run's artifacts (kept 14 days).
-- **Never change** `appId` in `electron-builder.yml` or the update URL: installed apps keep checking the URL they were built with.
-- **macOS** auto-update needs every version signed and notarized with the same Developer ID. **Windows**: once you sign, keep signing with the same certificate subject.
-
-### Releasing without CI
-
-Only if GitHub Actions is unavailable. Install `awscli`, put the R2 values in `.env.r2` at the repository root (gitignored), build with `yarn dist:mac` / `yarn dist:win`, then run `yarn release:upload`. The script uploads in the same order as the workflow and refuses a version that is already on R2.
