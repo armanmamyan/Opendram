@@ -1,0 +1,4 @@
+# Path owners for required reviews when branch protection enables
+# "Require review from Code Owners". See docs/MAINTAINER-SETUP.md.
+
+/scripts/ @armanmamyan
