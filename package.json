@@ -27,7 +27,7 @@
     "typecheck:desktop": "tsc -p tsconfig.node.json --noEmit && tsc -p tsconfig.web.json --noEmit",
     "lint": "eslint .",
     "format": "prettier --write .",
-    "test": "yarn test:engine && yarn test:branding && yarn test:window-show && yarn test:shortcuts && yarn test:auth && yarn test:sumsub && yarn test:workspace && yarn test:workspace-href && yarn test:hardening && yarn test:telemetry",
+    "test": "yarn test:engine && yarn test:branding && yarn test:window-show && yarn test:shortcuts && yarn test:auth && yarn test:sumsub && yarn test:i18n && yarn test:deal && yarn test:workspace && yarn test:workspace-manager && yarn test:workspace-session && yarn test:workspace-provision && yarn test:workspace-db && yarn test:workspace-artifacts && yarn test:vault-delete && yarn test:workspace-href && yarn test:hardening && yarn test:telemetry",
     "test:engine": "yarn workspace @apollo/engine test",
     "test:branding": "node --experimental-test-module-mocks --experimental-strip-types --test test/branding.test.mjs",
     "test:window-show": "node --experimental-strip-types --test test/window-show.test.mjs",

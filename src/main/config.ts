@@ -40,9 +40,10 @@ export const config = {
   hostedPortalEnabled:
     env("MAIN_VITE_HOSTED_PORTAL_ENABLED", "false") === "true",
   /**
-   * Development only: when no Clerk key is configured, sign in with
-   * apollo-be's dev-token endpoint so the app is usable without an IdP.
-   * Never true in packaged builds.
+   * Development only: when no Clerk key is configured and the API runs on
+   * this computer, sign in with apollo-be's dev-token endpoint so the app is
+   * usable without an IdP. "true" forces it for any API, "false" turns it
+   * off. Never used in packaged builds.
    */
   devAuth: env("MAIN_VITE_DEV_AUTH", "auto"),
   /**

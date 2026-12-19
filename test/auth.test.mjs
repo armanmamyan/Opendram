@@ -32,11 +32,12 @@ class FakeWindow extends EventEmitter {
     this.emit("closed");
   }
 }
+const electronApp = { isPackaged: true, getPath: () => userData };
 let encryption = true;
 const clearedPartitions = [];
 mock.module("electron", {
   namedExports: {
-    app: { isPackaged: true, getPath: () => userData },
+    app: electronApp,
     BrowserWindow: FakeWindow,
     shell: { openExternal() {} },
     session: {
@@ -65,6 +66,7 @@ mock.module("../src/main/config.ts", {
   },
 });
 const { AuthManager } = await import("../src/main/auth.ts");
+const { config } = await import("../src/main/config.ts");
 const { api, ApiError, NetworkError } = await import("../src/main/api.ts");
 const { registration } = await import("../src/main/store.ts");
 const { clearSession, loadSession, saveSession } =
@@ -114,6 +116,39 @@ test("new installations start as guests without registering", async () => {
   assert.equal(status.state, "signedOut");
   assert.equal(status.hasRegisteredAccount, false);
   assert.equal(api.refresh.mock.callCount(), 0);
+});
+
+test("development builds use the dev token only against a local API", async (t) => {
+  electronApp.isPackaged = false;
+  config.devAuth = "auto";
+  config.clerkPublishableKey = "";
+  t.after(() => {
+    electronApp.isPackaged = true;
+    delete config.devAuth;
+    delete config.clerkPublishableKey;
+    delete config.apiUrl;
+  });
+  const devToken = mock.method(api, "devToken", async () => ({
+    access_token: "dev-access",
+  }));
+
+  config.apiUrl = "https://api.example.test";
+  const hosted = new AuthManager();
+  await hosted.start();
+  assert.equal(hosted.status().devMode, false);
+  authWindow = undefined;
+  const pending = hosted.signIn();
+  assert.equal(new URL(authWindow.url).pathname, "/desktop/sign-in");
+  authWindow.close();
+  await pending;
+  assert.equal(devToken.mock.callCount(), 0);
+
+  config.apiUrl = "http://localhost:3000";
+  const local = new AuthManager();
+  await local.start();
+  assert.equal(local.status().devMode, true);
+  assert.equal((await local.signIn()).state, "signedIn");
+  assert.equal(devToken.mock.callCount(), 1);
 });
 
 test("cancelled sign-up does not mark the installation as registered", async () => {

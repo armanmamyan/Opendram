@@ -5,3 +5,8 @@ dist
 .env
 .env.production
 .env.r2
+# Private: kept locally, never published
+notarization/
+scripts/cloudflare-deploy-redirect.mjs
+docs/DEPLOYMENT.md
+.github

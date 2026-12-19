@@ -885,7 +885,9 @@ export const en = {
   "settings.account.guest": "Guest",
   "settings.account.registered": "Registered account",
   "settings.account.guestHint":
-    "Use the app without an account. Create an account or sign in whenever you are ready. Your local vault stays on this computer.",
+    "Use the app without an account. To create one, set up a workspace in your own Supabase project. Your local vault stays on this computer.",
+  "settings.account.guestHintNeon":
+    "Use the app without an account. To create one, set up a workspace in your own Supabase or Neon project. Your local vault stays on this computer.",
   "auth.returningUser":
     "You have used an account on this computer. Sign in to reconnect, or continue using your local vault without signing in.",
   "auth.continueWithoutAccount": "Continue without signing in",

@@ -137,3 +137,21 @@ export function isHttpsUrl(raw: string): boolean {
     return false;
   }
 }
+
+/**
+ * True when a URL points at this computer. The development sign-in only
+ * exists on a locally run API, so it is never tried against a hosted one.
+ */
+export function isLoopbackUrl(raw: string): boolean {
+  try {
+    const host = new URL(raw).hostname.toLowerCase();
+    return (
+      host === "localhost" ||
+      host.endsWith(".localhost") ||
+      host === "127.0.0.1" ||
+      host === "[::1]"
+    );
+  } catch {
+    return false;
+  }
+}

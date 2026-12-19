@@ -1,9 +1,9 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useI18n } from "@apollo/kit";
 import { LogOut } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { call, errorText } from "../../lib/casp";
+import { call, errorText, isElectron } from "../../lib/casp";
 import { useApp } from "../../lib/store";
 import { SectionTitle } from "../bits";
 import { SignInActions } from "./SignInActions";
@@ -12,9 +12,22 @@ export function AccountSection() {
   const { auth, refreshAuth } = useApp();
   const { t, locale } = useI18n();
   const [busy, setBusy] = useState(false);
+  // Neon is offered in workspace setup only in pilot builds.
+  const [neonPilot, setNeonPilot] = useState(false);
   const hasSession = Boolean(auth?.userId);
   const canSignIn =
     auth?.state !== "signedIn" && auth?.state !== "offlineGrace";
+
+  useEffect(() => {
+    if (!isElectron) return;
+    let active = true;
+    void call("workspace.neonPilot")
+      .then((pilot) => active && setNeonPilot(pilot))
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
 
   async function signOut() {
     setBusy(true);
@@ -45,7 +58,9 @@ export function AccountSection() {
             {t(
               hasSession
                 ? "settings.account.signOutHint"
-                : "settings.account.guestHint",
+                : neonPilot
+                  ? "settings.account.guestHintNeon"
+                  : "settings.account.guestHint",
             )}
           </p>
         </div>

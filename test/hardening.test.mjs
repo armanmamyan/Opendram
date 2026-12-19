@@ -73,11 +73,29 @@ mock.module("../src/main/window.ts", {
   namedExports: { isAppContentsUrl: (url) => url === APP_URL },
 });
 
-const { localVaultPath, isAppUrl, isInside, isLaunchable } =
+const { localVaultPath, isAppUrl, isInside, isLaunchable, isLoopbackUrl } =
   await import("../src/main/guards.ts");
 const { parseDeepLink } = await import("../src/main/protocol.ts");
 const { registerIpc } = await import("../src/main/ipc.ts");
 const { EngineHost } = await import("../src/main/engine-host.ts");
+
+test("only addresses on this computer count as a local API", () => {
+  for (const url of [
+    "http://localhost:3000",
+    "http://api.localhost:3000/v1",
+    "http://127.0.0.1:3000",
+    "http://[::1]:3000",
+  ])
+    assert.equal(isLoopbackUrl(url), true, url);
+  for (const url of [
+    "https://api.example.test",
+    "https://localhost.example.test",
+    "http://127.0.0.1.example.test",
+    "localhost:3000",
+    "",
+  ])
+    assert.equal(isLoopbackUrl(url), false, url);
+});
 
 test("open links only accept plain local absolute paths", () => {
   assert.equal(localVaultPath("/Users/me/vault", "darwin"), "/Users/me/vault");

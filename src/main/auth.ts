@@ -4,6 +4,7 @@ import { randomBytes } from "node:crypto";
 import { EventEmitter } from "node:events";
 import { ApiError, NetworkError, api, type TokenResponse } from "./api.ts";
 import { config } from "./config.ts";
+import { isLoopbackUrl } from "./guards.ts";
 import { registration, settings } from "./store.ts";
 import { hostCopy } from "../shared/host-copy.ts";
 import {
@@ -48,7 +49,8 @@ export class AuthManager extends EventEmitter {
     if (app.isPackaged) return false;
     if (config.devAuth === "true") return true;
     if (config.devAuth === "false") return false;
-    return !config.clerkPublishableKey;
+    // "auto": a hosted API rejects dev tokens, so use the real sign-in there.
+    return !config.clerkPublishableKey && isLoopbackUrl(config.apiUrl);
   }
 
   status(): AuthStatus {

@@ -39,7 +39,14 @@ const forbiddenInRenderer = [
 
 export default tseslint.config(
   {
-    ignores: ["out", "dist", "node_modules", "**/node_modules"],
+    ignores: [
+      "out",
+      "dist",
+      "node_modules",
+      "**/node_modules",
+      ".agents",
+      "scripts/cloudflare-deploy-redirect.mjs",
+    ],
   },
   {
     extends: [js.configs.recommended, ...tseslint.configs.recommended],

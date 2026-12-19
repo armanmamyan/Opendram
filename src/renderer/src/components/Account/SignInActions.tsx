@@ -19,16 +19,20 @@ function signInFailure(
   return key ? t(key) : t("firstRun.signIn.error", { error: lastError });
 }
 
+/**
+ * Sign in to the hosted Open Dram account. Creating an account is the owner
+ * setup of a team workspace in the person's own Supabase or Neon project.
+ */
 export function SignInActions({ showSignUp = true }: { showSignUp?: boolean }) {
-  const { auth, refreshAuth } = useApp();
+  const { auth, refreshAuth, showWorkspace } = useApp();
   const { t, locale } = useI18n();
   const [busy, setBusy] = useState(false);
   const pending = busy || !auth?.initialized || auth.state === "signingIn";
 
-  async function signIn(mode: "signIn" | "signUp") {
+  async function signIn() {
     setBusy(true);
     try {
-      const status = await call("auth.signIn", { mode });
+      const status = await call("auth.signIn", { mode: "signIn" });
       await refreshAuth();
       if (status.state !== "signedIn" && status.lastError) {
         toast.error(signInFailure(t, status.lastError));
@@ -46,7 +50,7 @@ export function SignInActions({ showSignUp = true }: { showSignUp?: boolean }) {
         <Button
           size="sm"
           disabled={pending}
-          onClick={() => void signIn("signUp")}
+          onClick={() => showWorkspace("create")}
         >
           {t("firstRun.signUp.button")}
         </Button>
@@ -55,7 +59,7 @@ export function SignInActions({ showSignUp = true }: { showSignUp?: boolean }) {
         size="sm"
         variant={showSignUp ? "outline" : "default"}
         disabled={pending}
-        onClick={() => void signIn("signIn")}
+        onClick={() => void signIn()}
       >
         {pending ? t("firstRun.signIn.working") : t("firstRun.signIn.button")}
       </Button>
