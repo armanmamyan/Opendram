@@ -1,3 +1,4 @@
+import Big from "big.js";
 import { EngineError } from "../protocol/errors.ts";
 import type {
   PackCustomField,
@@ -29,17 +30,46 @@ function isEmpty(value: unknown): boolean {
   );
 }
 
+/** Built-in subject fields that only apply to one kind. */
+const PERSON_ONLY_FIELDS = new Set([
+  "firstName",
+  "lastName",
+  "dob",
+  "patronymic",
+]);
+const ENTITY_ONLY_FIELDS = new Set(["legalName", "registrationNumber"]);
+
+function subjectKindOf(fields: Record<string, unknown>): string | undefined {
+  return typeof fields.kind === "string" ? fields.kind : undefined;
+}
+
+function builtInApplies(field: string, kind: string | undefined): boolean {
+  if (!kind) return true;
+  if (PERSON_ONLY_FIELDS.has(field)) return kind === "natural_person";
+  if (ENTITY_ONLY_FIELDS.has(field)) return kind === "legal_entity";
+  return true;
+}
+
+function customApplies(cf: PackCustomField, kind: string | undefined): boolean {
+  if (!cf.kinds?.length) return true;
+  if (cf.entity !== "subject") return true;
+  if (!kind) return true;
+  return cf.kinds.includes(kind as "natural_person" | "legal_entity");
+}
+
 export function checkRequired(
   vault: Vault,
   entity: string,
   fields: Record<string, unknown>,
 ): void {
   const pack = vault.state.pack;
+  const kind = entity === "subject" ? subjectKindOf(fields) : undefined;
   for (const [key, rule] of Object.entries(pack.fields ?? {})) {
     if (!rule || typeof rule !== "object") continue;
     if (!rule.required) continue;
     if (!key.startsWith(`${entity}.`)) continue;
     const field = key.slice(entity.length + 1);
+    if (entity === "subject" && !builtInApplies(field, kind)) continue;
     if (isEmpty(fields[field]))
       throw new EngineError("REQUIRED", {
         field,
@@ -56,6 +86,7 @@ export function checkRequired(
   for (const cf of pack.customFields ?? []) {
     if (cf.entity !== entity) continue;
     if (!cf.required) continue;
+    if (!customApplies(cf, kind)) continue;
     if (isEmpty(extras[cf.key]))
       throw new EngineError("REQUIRED", {
         field: `extras.${cf.key}`,
@@ -104,6 +135,8 @@ export function collectPackWarnings(
 ): PackWriteWarning[] {
   const pack = vault.state.pack;
   const out: PackWriteWarning[] = [];
+  const seen = new Set<string>();
+  const kind = entity === "subject" ? subjectKindOf(fields) : undefined;
   const extras =
     fields.extras &&
     typeof fields.extras === "object" &&
@@ -111,10 +144,17 @@ export function collectPackWarnings(
       ? (fields.extras as Record<string, unknown>)
       : {};
 
+  const push = (w: PackWriteWarning) => {
+    if (seen.has(w.field)) return;
+    seen.add(w.field);
+    out.push(w);
+  };
+
   for (const cf of customFor(vault, entity)) {
     if (!cf.warnIfMissing || cf.required) continue;
+    if (!customApplies(cf, kind)) continue;
     if (!isEmpty(extras[cf.key])) continue;
-    out.push({
+    push({
       entity: entity as PackEntity,
       field: `extras.${cf.key}`,
       id: `warnIfMissing:${cf.key}`,
@@ -131,11 +171,29 @@ export function collectPackWarnings(
   ) {
     for (const key of travel.fields) {
       if (!isEmpty(extras[key])) continue;
-      out.push({
+      push({
         entity: "tx",
         field: `extras.${key}`,
         id: `travelRule:${key}`,
         message: `${pack.id}: travel rule field extras.${key} is recommended`,
+      });
+    }
+  }
+
+  if (travel?.enabled && entity === "tx" && travel.selfHostedCheckThreshold) {
+    const threshold = travel.selfHostedCheckThreshold;
+    const selfHosted = extras.selfHostedAddress === true;
+    const assessed = extras.selfHostedOwnershipAssessed === true;
+    if (
+      selfHosted &&
+      !assessed &&
+      exceedsSelfHostedThreshold(fields, threshold)
+    ) {
+      push({
+        entity: "tx",
+        field: "extras.selfHostedOwnershipAssessed",
+        id: "travelRule:selfHostedOwnershipAssessed",
+        message: `${pack.id}: self-hosted ownership should be assessed above ${threshold.amount} ${threshold.ccy} (TFR Art. 14(5))`,
       });
     }
   }
@@ -146,7 +204,7 @@ export function collectPackWarnings(
       ? extras[w.field.slice("extras.".length)]
       : fields[w.field];
     if (!isEmpty(value)) continue;
-    out.push({
+    push({
       entity: w.entity,
       field: w.field,
       id: w.id,
@@ -155,6 +213,40 @@ export function collectPackWarnings(
   }
 
   return out;
+}
+
+/**
+ * Compare the tx notional (or qty × price) against the pack threshold when
+ * quote currencies match. Returns false when the amount cannot be determined.
+ */
+export function exceedsSelfHostedThreshold(
+  fields: Record<string, unknown>,
+  threshold: { amount: number; ccy: string },
+): boolean {
+  const quote =
+    typeof fields.quoteCcy === "string" ? fields.quoteCcy.toUpperCase() : "";
+  if (quote !== threshold.ccy.toUpperCase()) return false;
+  let amount: string | null = null;
+  if (typeof fields.notionalQuote === "string" && fields.notionalQuote)
+    amount = fields.notionalQuote;
+  else if (
+    typeof fields.qty === "string" &&
+    typeof fields.price === "string" &&
+    fields.qty &&
+    fields.price
+  ) {
+    try {
+      amount = new Big(fields.qty).times(fields.price).toString();
+    } catch {
+      return false;
+    }
+  }
+  if (!amount) return false;
+  try {
+    return new Big(amount).gt(threshold.amount);
+  } catch {
+    return false;
+  }
 }
 
 export function validateExtras(
@@ -173,6 +265,8 @@ export function validateExtras(
   const travel = pack.rules?.travelRule;
   if (travel?.enabled && entity === "tx") {
     for (const key of travel.fields ?? []) known.add(key);
+    known.add("selfHostedOwnershipAssessed");
+    known.add("selfHostedAddress");
   }
   const prev =
     previous && typeof previous === "object" && !Array.isArray(previous)

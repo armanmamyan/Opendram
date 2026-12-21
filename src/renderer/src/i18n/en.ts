@@ -39,6 +39,7 @@ export const en = {
     "Once you join, open Customers or Transactions to see the team’s records. Changes appear automatically while you’re online.",
   "workspace.newLink": "Create another invitation",
   "settings.pack.am": "Armenia (AM-2026)",
+  "settings.pack.euMica": "EU MiCA (EU-MICA-2026)",
   "settings.pack.generic": "General",
   "settings.pack.personal": "Custom",
   "subjects.transactionCount": "Transactions · {count}",

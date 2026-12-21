@@ -1,0 +1,250 @@
+id: EU-MICA-2026
+version: "1"
+name: EU MiCA CASP pack
+jurisdiction: EU
+locale: en
+timezone: UTC
+quoteCcy: EUR
+defaults:
+  subject.residency: unknown
+  subject.nationality: unknown
+  subject.docCountry: unknown
+fields:
+  subject.firstName: { visible: true, required: true, section: identity }
+  subject.lastName: { visible: true, required: true, section: identity }
+  subject.dob: { visible: true, required: true, section: identity }
+  subject.nationality: { visible: true, required: true, section: identity }
+  subject.address: { visible: true, required: true, section: identity }
+  subject.docNumber: { visible: true, required: true, section: identity }
+  subject.legalName: { visible: true, required: true, section: identity }
+  subject.registrationNumber: { visible: true, required: true, section: identity }
+  tx.direction: { visible: true, required: true, section: deal }
+  tx.asset: { visible: true, required: true, section: deal }
+  tx.qty: { visible: true, required: true, section: deal }
+  tx.bookedAt: { visible: true, required: true, section: deal }
+labels:
+  taxId: { en: Tax ID, hy: ՀՎՀՀ, ru: ИНН }
+enums: {}
+rules:
+  regulator:
+    code: EU
+    name: EU MiCA / national competent authority
+  referenceRate:
+    quoteCcy: EUR
+    source: ecb_manual
+    optional: true
+    label:
+      en: EUR reference rate (manual)
+      hy: EUR հաշվարկային փոխարժեք (ձեռքով)
+      ru: Справочный курс EUR (вручную)
+  economics:
+    vatRateBpsDefault: 0
+    valuationCcys: [EUR, USD]
+  travelRule:
+    enabled: true
+    enforcement: warn
+    fields:
+      [
+        originatorName,
+        originatorLedgerAddress,
+        originatorAddress,
+        originatorCountry,
+        originatorDocOrBirth,
+        originatorLei,
+        beneficiaryName,
+        beneficiaryLedgerAddress,
+        beneficiaryProvider,
+        beneficiaryLei,
+        selfHostedAddress,
+        originatorVerified,
+        uniqueTransactionId,
+      ]
+    selfHostedCheckThreshold: { amount: 1000, ccy: EUR }
+  retention:
+    years: 5
+    extendableToYears: 7
+  riskFormIds: [eu-cdd-high-risk]
+  exports:
+    profile: mica_rts
+    regulatorJson: ledger-export.json
+exports:
+  xlsx:
+    subjects:
+      [
+        id,
+        localNo,
+        displayName,
+        kind,
+        status,
+        risk,
+        residency,
+        nationality,
+        kycLevel,
+        kycStatus,
+        taxId,
+        docType,
+        docNumber,
+        docCountry,
+        email,
+        phone,
+        address,
+        legalName,
+        registrationNumber,
+        dob,
+        firstName,
+        lastName,
+      ]
+    transactions:
+      [
+        id,
+        localNo,
+        status,
+        bookedAt,
+        occurredAtUtc,
+        direction,
+        kind,
+        asset,
+        qty,
+        price,
+        quoteCcy,
+        notionalQuote,
+        settlement,
+        fee,
+        feeAsset,
+        primarySubjectId,
+        fromWalletId,
+        toWalletId,
+        txRef,
+        txid,
+        note,
+        hash,
+      ]
+    wallets:
+      [
+        id,
+        localNo,
+        label,
+        chain,
+        network,
+        address,
+        addressType,
+        status,
+        risk,
+      ]
+customFields:
+  - key: lei
+    entity: subject
+    type: string
+    required: true
+    kinds: [legal_entity]
+    label:
+      en: LEI
+      hy: LEI
+      ru: LEI
+  - key: micaClientId
+    entity: subject
+    type: string
+    warnIfMissing: true
+    kinds: [natural_person]
+    label:
+      en: MiCA national client identifier
+      hy: MiCA ազգային հաճախորդի նույնացուցիչ
+      ru: Национальный идентификатор клиента MiCA
+  - key: originatorName
+    entity: tx
+    type: string
+    label:
+      en: Originator name
+      hy: Ուղարկողի անուն
+      ru: Имя отправителя
+  - key: originatorLedgerAddress
+    entity: tx
+    type: string
+    label:
+      en: Originator ledger address / account
+      hy: Ուղարկողի հաշվի / դրամապանակի հասցե
+      ru: Адрес / счёт отправителя
+  - key: originatorAddress
+    entity: tx
+    type: string
+    label:
+      en: Originator address
+      hy: Ուղարկողի հասցե
+      ru: Адрес отправителя
+  - key: originatorCountry
+    entity: tx
+    type: string
+    label:
+      en: Originator country
+      hy: Ուղարկողի երկիր
+      ru: Страна отправителя
+  - key: originatorDocOrBirth
+    entity: tx
+    type: string
+    label:
+      en: Originator document number or date/place of birth
+      hy: Ուղարկողի փաստաթուղթ կամ ծննդյան տվյալներ
+      ru: Документ или дата/место рождения отправителя
+  - key: originatorLei
+    entity: tx
+    type: string
+    label:
+      en: Originator LEI
+      hy: Ուղարկողի LEI
+      ru: LEI отправителя
+  - key: beneficiaryName
+    entity: tx
+    type: string
+    label:
+      en: Beneficiary name
+      hy: Ստացողի անուն
+      ru: Имя получателя
+  - key: beneficiaryLedgerAddress
+    entity: tx
+    type: string
+    label:
+      en: Beneficiary ledger address / account
+      hy: Ստացողի հաշվի / դրամապանակի հասցե
+      ru: Адрес / счёт получателя
+  - key: beneficiaryProvider
+    entity: tx
+    type: string
+    label:
+      en: Beneficiary provider (CASP)
+      hy: Ստացողի մատակարար (CASP)
+      ru: Провайдер получателя (CASP)
+  - key: beneficiaryLei
+    entity: tx
+    type: string
+    label:
+      en: Beneficiary LEI
+      hy: Ստացողի LEI
+      ru: LEI получателя
+  - key: selfHostedAddress
+    entity: tx
+    type: boolean
+    label:
+      en: Self-hosted address
+      hy: Ինքնակառավարվող հասցե
+      ru: Самостоятельный адрес
+  - key: selfHostedOwnershipAssessed
+    entity: tx
+    type: boolean
+    label:
+      en: Self-hosted ownership assessed
+      hy: Ինքնակառավարվող հասցեի սեփականությունը գնահատված է
+      ru: Право собственности на самостоятельный адрес оценено
+  - key: originatorVerified
+    entity: tx
+    type: boolean
+    label:
+      en: Originator verified
+      hy: Ուղարկողը հաստատված է
+      ru: Отправитель проверен
+  - key: uniqueTransactionId
+    entity: tx
+    type: string
+    label:
+      en: Unique transaction identifier
+      hy: Գործարքի եզակի նույնացուցիչ
+      ru: Уникальный идентификатор транзакции

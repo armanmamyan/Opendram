@@ -280,6 +280,13 @@ function parseCustomFields(raw: unknown): PackCustomField[] {
     };
     if (v.required === true) field.required = true;
     if (v.warnIfMissing === true) field.warnIfMissing = true;
+    if (Array.isArray(v.kinds)) {
+      const kinds = v.kinds.filter(
+        (k): k is "natural_person" | "legal_entity" =>
+          k === "natural_person" || k === "legal_entity",
+      );
+      if (kinds.length) field.kinds = kinds;
+    }
     out.push(field);
   }
   return out;
@@ -645,6 +652,7 @@ const customizationSchema = z.object({
         label: z.record(z.string()).optional(),
         required: z.boolean().optional(),
         warnIfMissing: z.boolean().optional(),
+        kinds: z.array(z.enum(["natural_person", "legal_entity"])).optional(),
       }),
     )
     .optional()
@@ -730,6 +738,7 @@ export function assertCustomization(raw: unknown): PackCustomization {
     };
     if (cf.required === true) field.required = true;
     if (cf.warnIfMissing === true) field.warnIfMissing = true;
+    if (Array.isArray(cf.kinds) && cf.kinds.length) field.kinds = [...cf.kinds];
     customFields.push(field);
   });
   return { fields, customFields };

@@ -17,7 +17,11 @@ import { appendJsonl } from "./jsonl.ts";
 import { setSubjectTx, setWalletTx } from "./links.ts";
 import { validateOrderLeg, recordOrderLeg } from "./orders.ts";
 import { mul } from "./money.ts";
-import { checkRequired, validateExtras } from "./pack-apply.ts";
+import {
+  checkRequired,
+  collectPackWarnings,
+  validateExtras,
+} from "./pack-apply.ts";
 import { applyEconomicsRules } from "./tx-economics.ts";
 import { applyRateRules } from "./rates.ts";
 import { monthKey } from "./time.ts";
@@ -301,6 +305,11 @@ export async function postTransaction(
   });
   validateOrderLeg(vault, candidate);
   validateForPosting(vault, candidate, draft.extras);
+  const packWarnings = collectPackWarnings(
+    vault,
+    "tx",
+    candidate as unknown as Record<string, unknown>,
+  );
   if (candidate.primarySubjectId && candidate.kind !== "internal")
     assertKycApproved(vault, candidate.primarySubjectId);
   const row = await appendChained(vault, candidate);
@@ -313,6 +322,7 @@ export async function postTransaction(
     direction: row.direction,
     asset: row.asset,
     actorRole: actorRoleOf(raw),
+    ...(packWarnings.length ? { packWarnings } : {}),
   });
   return decorateTx(vault, row);
 }

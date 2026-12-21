@@ -17,6 +17,11 @@ export interface PackCustomField {
   required?: boolean;
   /** Soft warning when missing; does not block the write. */
   warnIfMissing?: boolean;
+  /**
+   * When set, required / warnIfMissing only apply for these subject kinds.
+   * Ignored for tx and wallet custom fields.
+   */
+  kinds?: Array<"natural_person" | "legal_entity">;
 }
 
 export type PackExportProfile = "cba" | "generic" | "mica_rts";
