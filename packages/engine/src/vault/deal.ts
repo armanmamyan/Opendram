@@ -5,6 +5,7 @@ import {
   type DealSnapshot,
   type Transaction,
 } from "../schema/index.ts";
+import { packRateRequiredQuoteCcys } from "../schema/pack.ts";
 import { EngineError } from "../protocol/errors.ts";
 import { calculateDeal, dealDefaultVatRateBps } from "../deal/calc.ts";
 import { dealLedgerFields } from "../deal/ledger-fields.ts";
@@ -16,12 +17,12 @@ import type { Vault } from "./vault.ts";
 /**
  * Vault side of the deal block: reference rates from rates/, the shared
  * calculation, ledger-field mirroring, the posting checks that need the vault
- * (wallets, company accounts, CBA rates) and the posting snapshot.
+ * (wallets, company accounts, pack reference rates) and the posting snapshot.
  */
 
 type Raw = Record<string, unknown>;
 
-/** Directions whose AMD stablecoin rows need the day's CBA rate (as today). */
+/** Directions whose stablecoin rows need the day's reference rate. */
 const RATE_REQUIRED_TYPES = new Set(["buy", "sell"]);
 
 /**
@@ -50,7 +51,13 @@ export function applyDealToInput(vault: Vault, raw: unknown): unknown {
   }
   const bookedAt = typeof tx.bookedAt === "string" ? tx.bookedAt : vault.now();
   const deal = computeDeal(vault, { ...parsed, snapshot: undefined }, bookedAt);
-  return { ...tx, ...dealLedgerFields(deal, deal.totals!), deal };
+  return {
+    ...tx,
+    ...dealLedgerFields(deal, deal.totals!, {
+      rateQuoteCcys: packRateRequiredQuoteCcys(vault.state.pack),
+    }),
+    deal,
+  };
 }
 
 /** Reference rates + calculation. Returns the deal with computed fields filled. */
@@ -76,7 +83,7 @@ function computeDeal(vault: Vault, deal: Deal, bookedAt: string): Deal {
     receives: deal.receives.map(withRate),
   };
   const { deal: out } = calculateDeal(enriched, {
-    defaultVatRateBps: dealDefaultVatRateBps(vault.state.pack.id),
+    defaultVatRateBps: dealDefaultVatRateBps(vault.state.pack),
   });
   return stripUndefined(out);
 }
@@ -107,7 +114,7 @@ export function finalizeDealForPosting<
     candidate.bookedAt,
   );
   const { issues } = calculateDeal(recomputed, {
-    defaultVatRateBps: dealDefaultVatRateBps(vault.state.pack.id),
+    defaultVatRateBps: dealDefaultVatRateBps(vault.state.pack),
   });
   const first = issues[0];
   if (first)
@@ -126,7 +133,13 @@ export function finalizeDealForPosting<
     ...deal,
     snapshot: buildSnapshot(vault, candidate.primarySubjectId, deal),
   };
-  return { ...candidate, ...dealLedgerFields(final, totals), deal: final };
+  return {
+    ...candidate,
+    ...dealLedgerFields(final, totals, {
+      rateQuoteCcys: packRateRequiredQuoteCcys(vault.state.pack),
+    }),
+    deal: final,
+  };
 }
 
 function checkAgainstVault(vault: Vault, deal: Deal, date: string): Deal {
@@ -152,7 +165,9 @@ function checkAgainstVault(vault: Vault, deal: Deal, date: string): Deal {
         });
       if (
         RATE_REQUIRED_TYPES.has(deal.type) &&
-        deal.valuationCcy === "AMD" &&
+        packRateRequiredQuoteCcys(vault.state.pack).includes(
+          deal.valuationCcy.toUpperCase(),
+        ) &&
         isStablecoin(vault, m.asset) &&
         !m.referenceRate?.rateId
       )

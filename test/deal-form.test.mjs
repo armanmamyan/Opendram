@@ -106,11 +106,27 @@ test("source of funds, cash desk and CBA rate rules are listed before posting", 
     const { deal } = m.toDeal(f, "+04:00");
     return m.calculateDeal(deal, { defaultVatRateBps: 2000 });
   };
+  const amPack = {
+    id: "AM-2026",
+    quoteCcy: "AMD",
+    rules: {
+      referenceRate: {
+        quoteCcy: "AMD",
+        source: "cba_manual",
+        requiredForQuoteCcys: ["AMD"],
+      },
+      economics: {
+        vatRateBpsDefault: 2000,
+        cashDesk: { ccy: "AMD", capMinor: 30_000_000, decimals: 2 },
+        valuationCcys: ["AMD", "USD"],
+      },
+    },
+  };
   const rules = (missing = new Set()) => {
     const c = calc();
     return m
       .ledgerRuleIssues(c.deal, c.totals, {
-        packId: "AM-2026",
+        pack: amPack,
         missingRates: missing,
       })
       .map((i) => `${i.field}:${i.detail}`);

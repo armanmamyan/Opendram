@@ -35,6 +35,25 @@ enums:
       consultancy,
     ]
   tx.settlement: [cash, non_cash, mixed, none]
+rules:
+  referenceRate:
+    quoteCcy: USD
+    source: manual
+    optional: true
+    label:
+      en: Reference rate
+      hy: Հաշվարկային փոխարժեք
+      ru: Расчётный курс
+  economics:
+    vatRateBpsDefault: 0
+    valuationCcys: [USD]
+  travelRule:
+    enabled: false
+    enforcement: warn
+  riskFormIds: []
+  exports:
+    profile: generic
+    regulatorJson: ledger-export.json
 exports:
   xlsx:
     subjects: [displayName, kind, residency, taxId, kycStatus]

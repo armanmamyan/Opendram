@@ -5,7 +5,11 @@ import {
   type DealIssue,
   type DealTotals,
 } from "@apollo/engine/deal";
-import { AM_CASH_DESK_CAP_MINOR } from "@apollo/engine/schema";
+import type { PackResolved } from "@apollo/engine/schema";
+import {
+  packRateRequiredQuoteCcys,
+  packVatRateBpsDefault,
+} from "@apollo/engine/schema";
 import { fmtDealMoney } from "./deal-format";
 
 /** Pay-in rails where the engine asks for the source of funds. */
@@ -17,16 +21,16 @@ const SOURCE_OF_FUNDS_RAILS = new Set<string>([
 
 /**
  * Posting rules the engine applies to the ledger fields a deal mirrors into
- * (applyEconomicsRules, the CBA rate check), listed before Create so the
- * summary never says "ready" while posting would still be refused. Amounts
- * are calculateDeal's totals; nothing is recalculated here.
+ * (applyEconomicsRules, the pack reference-rate check), listed before Create
+ * so the summary never says "ready" while posting would still be refused.
+ * Amounts are calculateDeal's totals; nothing is recalculated here.
  */
 export function ledgerRuleIssues(
   deal: Deal,
   totals: DealTotals,
   opts: {
-    packId: string;
-    /** Stablecoins with no CBA rate for the booking date; null while loading. */
+    pack: Pick<PackResolved, "id" | "quoteCcy" | "rules">;
+    /** Stablecoins with no reference rate for the booking date; null while loading. */
     missingRates: ReadonlySet<string> | null;
   },
 ): DealIssue[] {
@@ -44,23 +48,25 @@ export function ledgerRuleIssues(
       field: "deal.fiat.sourceOfFunds",
       detail: "source of funds",
     });
-  if (payIn && method === "cash_desk" && opts.packId === "AM-2026") {
-    if (deal.valuationCcy !== "AMD")
+  const cashDesk = opts.pack.rules?.economics?.cashDesk;
+  if (payIn && method === "cash_desk" && cashDesk) {
+    if (deal.valuationCcy.toUpperCase() !== cashDesk.ccy.toUpperCase())
       out.push({
         code: "VALIDATION",
         field: "deal.fiat.method",
         detail: "cashAmd",
       });
-    else if (totals.fiatMinor > AM_CASH_DESK_CAP_MINOR)
+    else if (totals.fiatMinor > cashDesk.capMinor)
       out.push({
         code: "VALIDATION",
         field: "deal.fiat.method",
         detail: "cashCap",
       });
   }
+  const requiredQuotes = packRateRequiredQuoteCcys(opts.pack);
   if (
     opts.missingRates &&
-    deal.valuationCcy === "AMD" &&
+    requiredQuotes.includes(deal.valuationCcy.toUpperCase()) &&
     (deal.type === "buy" || deal.type === "sell")
   )
     for (const side of ["gives", "receives"] as const)
@@ -79,14 +85,19 @@ export function ledgerRuleIssues(
  * calculateDeal reports posting blockers with English details; the form shows
  * them in the interface language, keyed by code and field.
  */
-export function issueMessage(issue: DealIssue, t: Translate): string {
+export function issueMessage(
+  issue: DealIssue,
+  t: Translate,
+  pack?: Pick<PackResolved, "rules">,
+): string {
   const f = issue.field;
+  const cashDesk = pack?.rules?.economics?.cashDesk;
   if (issue.detail === "number") return t("deal.issue.number");
   if (issue.detail === "vat") return t("deal.issue.vat");
   if (issue.detail === "cashAmd") return t("deal.issue.cashAmd");
   if (issue.detail === "cashCap")
     return t("deal.issue.cashCap", {
-      cap: fmtDealMoney(AM_CASH_DESK_CAP_MINOR, "AMD"),
+      cap: fmtDealMoney(cashDesk?.capMinor ?? 0, cashDesk?.ccy ?? "AMD"),
     });
   if (issue.detail === "cbaRate") return t("deal.issue.cbaRate");
   if (f === "customer") return t("deal.issue.customer");
@@ -154,4 +165,11 @@ export function fieldLabel(path: string, t: Translate): string {
     bookedAt: "deal.bookedAt",
   };
   return t(labels[path] ?? "deal.summary");
+}
+
+/** Kept for callers that still want the pack VAT default without importing schema helpers. */
+export function defaultVatFromPack(
+  pack: Pick<PackResolved, "rules"> | null | undefined,
+): number {
+  return pack ? packVatRateBpsDefault(pack) : 0;
 }

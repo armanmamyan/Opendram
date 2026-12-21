@@ -74,7 +74,12 @@ type TxSource = TxListItem | (TransactionDraft & { isDraft: true });
 
 export function initialTxForm(
   src: TxSource | null,
-  opts: { tz: string; subjectId: string | null; adjusting: boolean },
+  opts: {
+    tz: string;
+    subjectId: string | null;
+    adjusting: boolean;
+    quoteCcy?: string;
+  },
 ): TxForm {
   const minor = (v: number | null | undefined, d: number | null | undefined) =>
     v != null ? formatMinor(v, d ?? 0) : "";
@@ -91,7 +96,7 @@ export function initialTxForm(
     qtyOut: src?.qtyOut ?? "",
     price: src?.price ?? "",
     txRate: src?.txRateNum ?? "",
-    quoteCcy: src?.quoteCcy ?? "AMD",
+    quoteCcy: src?.quoteCcy ?? opts.quoteCcy ?? "USD",
     notionalQuote: "",
     fee: src?.fee ?? "",
     feeCcy: src?.feeCcy ?? "",
@@ -117,7 +122,7 @@ export function initialTxForm(
     feeSide: src?.feeSide ?? "",
     feeIncluded: src?.feeIncludedInProvided ?? false,
     vatApplicable: src?.vatApplicable ?? false,
-    vatRateBps: src?.vatRateBps != null ? String(src.vatRateBps) : "2000",
+    vatRateBps: src?.vatRateBps != null ? String(src.vatRateBps) : "",
     vatAmount:
       src?.vatAmountMinor != null
         ? formatMinor(src.vatAmountMinor, src.feeDecimals ?? 2)
@@ -141,11 +146,20 @@ export function isDecimalInput(v: string): boolean {
   return DECIMAL_RE.test(v.trim());
 }
 
-/** A stablecoin bought or sold for AMD: the transaction rate is the price. */
-export function usesTxRate(f: TxForm, stablecoins: readonly string[]): boolean {
+/**
+ * A stablecoin bought or sold in a pack reference-rate currency: the
+ * transaction rate is the price. Pass the pack's required quote currencies
+ * (historically just AMD).
+ */
+export function usesTxRate(
+  f: TxForm,
+  stablecoins: readonly string[],
+  rateQuoteCcys: readonly string[] = ["AMD"],
+): boolean {
+  const quotes = rateQuoteCcys.map((c) => c.toUpperCase());
   return (
     stablecoins.includes(f.asset.trim().toUpperCase()) &&
-    f.quoteCcy.trim().toUpperCase() === "AMD" &&
+    quotes.includes(f.quoteCcy.trim().toUpperCase()) &&
     (f.direction === "buy" || f.direction === "sell")
   );
 }
@@ -206,6 +220,7 @@ export function buildTxPayload(
     draftId?: string;
     offset: string;
     stablecoins: readonly string[];
+    rateQuoteCcys?: readonly string[];
     extras: Record<string, unknown> | null;
     /** Editing a saved row: an emptied date is sent as null so it clears. */
     editing?: boolean;
@@ -295,7 +310,7 @@ export function buildTxPayload(
     if (vat != null) economics.vatAmountMinor = vat;
   }
   if (f.feeQuoteId.trim()) economics.feeQuoteId = f.feeQuoteId.trim();
-  const rated = usesTxRate(f, opts.stablecoins);
+  const rated = usesTxRate(f, opts.stablecoins, opts.rateQuoteCcys);
   const txRate = rated ? nul(f.txRate) : null;
   return {
     id: opts.draftId,

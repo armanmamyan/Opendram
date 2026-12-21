@@ -4,6 +4,7 @@ import PDFDocument from "pdfkit";
 import { PDFDocument as PdfLib } from "pdf-lib";
 import { z } from "zod";
 import type { FileEntry } from "../schema/index.ts";
+import { packExportProfile } from "../schema/pack.ts";
 import { EngineError } from "../protocol/errors.ts";
 import { ensureDir, fs, writeAtomic } from "../vault/fs.ts";
 import { filePath, listFiles } from "../vault/files.ts";
@@ -118,6 +119,7 @@ export async function exportDossierPdf(
     includeSeed: s.seed,
   });
   const locale = vault.config.locale;
+  const profile = packExportProfile(vault.state.pack);
   const copy = exportCopy(locale);
   const stored = listFiles(vault, s.id);
   const files: LoadedFile[] = [];
@@ -373,7 +375,7 @@ export async function exportDossierPdf(
         doc,
         bottom(),
         copy.economics,
-        localizeColumns(economicsColumns(), copy),
+        localizeColumns(economicsColumns(profile), copy),
         data.transactions,
         (t) => t.status === "void",
       );

@@ -3,15 +3,17 @@ import { RATE_SOURCES } from "./enums.ts";
 import { decimalString, idSchema, isoDate, isoDateTime } from "./primitives.ts";
 
 /**
- * One line in rates/rates.jsonl: the CBA calculation rate for one stablecoin
- * on one day, entered by hand. Append-only; the newest line for a
- * (date, asset) pair wins and `removed: true` is a tombstone.
+ * One line in rates/rates.jsonl: the pack's daily reference rate for one
+ * stablecoin on one day, entered by hand. Append-only; the newest line for a
+ * (date, asset) pair wins and `removed: true` is a tombstone. Quote currency
+ * and source come from the active pack (`rules.referenceRate`); existing
+ * AMD / cba_manual rows stay readable.
  */
 export const rateEntrySchema = z.object({
   id: idSchema("rate"),
   date: isoDate,
   asset: z.string().min(1),
-  quote: z.literal("AMD"),
+  quote: z.string().length(3),
   rate: decimalString,
   source: z.enum(RATE_SOURCES),
   note: z.string().default(""),

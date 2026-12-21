@@ -3,6 +3,7 @@ import {
   DEAL_TYPES,
   DEAL_VALUATION_CCYS,
   type DealType,
+  type DealValuationCcy,
 } from "@apollo/engine/deal";
 import { Input } from "../../../components/controls";
 import { enumLabel } from "../../../i18n";
@@ -16,14 +17,23 @@ export function DealTerms({
   api,
   lockType,
   onType,
+  valuationCcys,
 }: {
   api: DealFormApi;
   /** An adjustment keeps the type of the row it corrects. */
   lockType: boolean;
   onType: (type: DealType) => void;
+  /** From pack.rules.economics.valuationCcys when set. */
+  valuationCcys?: readonly string[];
 }) {
   const { t } = useI18n();
   const { f, set, errFor, locale } = api;
+  const ccys: readonly DealValuationCcy[] =
+    valuationCcys && valuationCcys.length > 0
+      ? (valuationCcys.filter((c): c is DealValuationCcy =>
+          (DEAL_VALUATION_CCYS as readonly string[]).includes(c),
+        ) as DealValuationCcy[])
+      : DEAL_VALUATION_CCYS;
   const bookedErr = errFor("bookedAt");
   const dueErr = errFor("deal.dueAt");
   const endedErr = errFor("endedAt");
@@ -52,7 +62,7 @@ export function DealTerms({
           id={fieldDomId("deal.valuationCcy")}
           label={t("deal.valuationCcy")}
           value={f.valuationCcy}
-          options={DEAL_VALUATION_CCYS.map((c) => ({ value: c, label: c }))}
+          options={ccys.map((c) => ({ value: c, label: c }))}
           onChange={(v) => set("valuationCcy", v)}
         />
       </DealField>

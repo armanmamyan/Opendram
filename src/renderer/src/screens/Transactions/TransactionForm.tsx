@@ -67,7 +67,7 @@ export function TransactionForm({
   const required = (key: string): boolean =>
     pack?.fields[key]?.required ?? false;
   const { navigate, route } = useRouter();
-  const tz = vault?.timezone ?? "Asia/Yerevan";
+  const tz = vault?.timezone ?? pack?.timezone ?? "UTC";
   const offset = useMemo(() => offsetForTimezone(tz), [tz]);
   const { data: draft } = useOp(
     async () => (draftId ? call("tx.get", { id: draftId }) : null),
@@ -115,6 +115,7 @@ export function TransactionForm({
       tz,
       subjectId: route.query.get("subject"),
       adjusting: Boolean(adjustOf),
+      quoteCcy: pack?.quoteCcy,
     });
     if (order && !src) {
       const o = order.meta;
@@ -148,7 +149,17 @@ export function TransactionForm({
     const rawExtras = src?.extras ?? {};
     setStoredExtras(rawExtras);
     setExtras(rawExtras);
-  }, [draft, draftId, adjustOf, tz, route.query, order, orderId, orderRole]);
+  }, [
+    draft,
+    draftId,
+    adjustOf,
+    tz,
+    route.query,
+    order,
+    orderId,
+    orderRole,
+    pack?.quoteCcy,
+  ]);
 
   // A failure inside the collapsed step has to be visible to be fixed.
   useEffect(() => {
@@ -172,7 +183,16 @@ export function TransactionForm({
   const stablecoins = ratesToday?.stablecoins ?? [];
   const assetCode = f.asset.trim().toUpperCase();
   const isStable = stablecoins.includes(assetCode);
-  const rated = usesTxRate(f, stablecoins);
+  const rateQuoteCcys =
+    pack?.rules?.referenceRate?.requiredForQuoteCcys ??
+    (pack?.rules?.referenceRate?.optional
+      ? []
+      : pack?.rules?.referenceRate?.quoteCcy
+        ? [pack.rules.referenceRate.quoteCcy]
+        : pack?.quoteCcy
+          ? [pack.quoteCcy]
+          : ["AMD"]);
+  const rated = usesTxRate(f, stablecoins, rateQuoteCcys);
   const computedNotional =
     isDecimalInput(f.qty) && isDecimalInput(f.price)
       ? (Number(f.qty) * Number(f.price)).toFixed(2)
@@ -198,6 +218,7 @@ export function TransactionForm({
       draftId,
       offset,
       stablecoins,
+      rateQuoteCcys,
       extras: keepExtras ? mergedExtras : null,
       editing: Boolean(draftId || adjustOf),
     });

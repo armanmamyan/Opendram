@@ -65,7 +65,7 @@ export function DealForm({
   const locale = useLocale();
   const { vault, pack, workspace } = useApp();
   const { navigate, route } = useRouter();
-  const tz = vault?.timezone ?? "Asia/Yerevan";
+  const tz = vault?.timezone ?? pack?.timezone ?? "UTC";
   const offset = useMemo(() => offsetForTimezone(tz), [tz]);
   const visible = (key: string) => pack?.fields[key]?.visible ?? true;
   const required = (key: string) => pack?.fields[key]?.required ?? false;
@@ -133,7 +133,14 @@ export function DealForm({
       : newDealForm({
           tz,
           customerId: route.query.get("subject"),
-          valuationCcy: pack?.quoteCcy === "USD" ? "USD" : "AMD",
+          valuationCcy: (() => {
+            const ccy = (pack?.quoteCcy ?? "USD").toUpperCase();
+            return (
+              ccy === "AMD" || ccy === "USD" || ccy === "GEL" || ccy === "EUR"
+                ? ccy
+                : "USD"
+            ) as "AMD" | "USD" | "GEL" | "EUR";
+          })(),
         });
     if (order && !src) {
       const prefill = dealPrefillFromOrder(order.meta);
@@ -191,7 +198,7 @@ export function DealForm({
     ];
   }, [queue, f?.operatorId, f?.operatorName, t]);
 
-  const defaultVatRateBps = dealDefaultVatRateBps(pack?.id ?? "");
+  const defaultVatRateBps = dealDefaultVatRateBps(pack ?? "");
   const model = useMemo(() => {
     if (!f) return null;
     const { deal, invalid } = toDeal(f, offset);
@@ -254,7 +261,7 @@ export function DealForm({
       ? new Set(stableAssets.filter((a) => !refRates[a]?.entry))
       : null;
   const ruleIssues = ledgerRuleIssues(calc.deal, calc.totals, {
-    packId: pack?.id ?? "",
+    pack: pack ?? { id: "", quoteCcy: "USD", rules: undefined },
     missingRates,
   }).filter((r) => !model.issues.some((i) => i.field === r.field));
   const issues: DealIssue[] = [...model.issues, ...ruleIssues];
@@ -293,7 +300,7 @@ export function DealForm({
       const issue = issues.find(
         (i) => i.field === path && (showAll || i.code === "VALIDATION"),
       );
-      if (issue) return issueMessage(issue, t);
+      if (issue) return issueMessage(issue, t, pack ?? undefined);
     }
     return null;
   };
@@ -328,10 +335,19 @@ export function DealForm({
         date: found.entry.date,
         stale: found.stale,
       };
+    const requiredQuotes = (
+      pack?.rules?.referenceRate?.requiredForQuoteCcys ??
+      (pack?.rules?.referenceRate?.optional
+        ? []
+        : pack?.rules?.referenceRate?.quoteCcy
+          ? [pack.rules.referenceRate.quoteCcy]
+          : [])
+    ).map((c) => c.toUpperCase());
     return {
       kind: "missing",
       required:
-        f.valuationCcy === "AMD" && (f.type === "buy" || f.type === "sell"),
+        requiredQuotes.includes(f.valuationCcy.toUpperCase()) &&
+        (f.type === "buy" || f.type === "sell"),
     };
   };
   const txCustomFields = (pack?.customFields ?? []).filter(
@@ -339,7 +355,7 @@ export function DealForm({
   );
   const blockers: SummaryBlocker[] = issues.map((i) => ({
     path: i.field,
-    message: `${fieldLabel(i.field, t)}: ${issueMessage(i, t)}`,
+    message: `${fieldLabel(i.field, t)}: ${issueMessage(i, t, pack ?? undefined)}`,
   }));
 
   const jump = (path: string) => {
@@ -591,6 +607,7 @@ export function DealForm({
             api={api}
             lockType={Boolean(adjustOf)}
             onType={(type) => update((s) => switchType(s, type))}
+            valuationCcys={pack?.rules?.economics?.valuationCcys}
           />
           <DealMovements
             api={api}

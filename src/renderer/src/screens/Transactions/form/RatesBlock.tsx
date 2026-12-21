@@ -8,21 +8,22 @@ import { fmtDate, fmtMoney } from "../../../lib/format";
 import { isDecimalInput, type TxFormApi } from "./tx-form";
 
 /**
- * CBA calculation rate for the booking date (read-only, from the Rates page)
- * next to the actual transaction rate, with the AMD amount at each.
+ * Pack reference rate for the booking date (read-only, from the Rates page)
+ * next to the actual transaction rate, with the quote-currency amount at each.
  */
 export function RatesBlock({
   api,
   editableTxRate,
 }: {
   api: TxFormApi;
-  /** False when the deal is not quoted in AMD; only the CBA rate is shown. */
+  /** False when the deal is not in a reference-rate quote currency. */
   editableTxRate: boolean;
 }) {
   const { t } = useI18n();
   const { navigate } = useRouter();
   const { f, set, errFor, locale } = api;
   const asset = f.asset.trim().toUpperCase();
+  const quoteCcy = f.quoteCcy.trim().toUpperCase() || "USD";
   const date = f.bookedAt.slice(0, 10);
   const { data: lookup } = useOp(
     async () =>
@@ -36,8 +37,8 @@ export function RatesBlock({
   const atCalc = qty && calc ? Number(qty) * Number(calc) : null;
   const atTx = qty && txRate ? Number(qty) * Number(txRate) : null;
   const diff = atCalc !== null && atTx !== null ? atTx - atCalc : null;
-  const amd = (v: number | null) =>
-    v === null ? "—" : fmtMoney(v.toFixed(2), "AMD");
+  const money = (v: number | null) =>
+    v === null ? "—" : fmtMoney(v.toFixed(2), quoteCcy);
   const calcError = errFor("calcRateNum");
 
   return (
@@ -112,16 +113,16 @@ export function RatesBlock({
         <dl className="col-span-full grid grid-cols-1 gap-3 text-xs @md:grid-cols-3">
           <div>
             <dt className="text-muted-foreground">{t("tx.form.amdAtCalc")}</dt>
-            <dd className="num text-sm">{amd(atCalc)}</dd>
+            <dd className="num text-sm">{money(atCalc)}</dd>
           </div>
           <div>
             <dt className="text-muted-foreground">{t("tx.form.amdAtTx")}</dt>
-            <dd className="num text-sm font-medium">{amd(atTx)}</dd>
+            <dd className="num text-sm font-medium">{money(atTx)}</dd>
           </div>
           <div>
             <dt className="text-muted-foreground">{t("tx.form.amdDiff")}</dt>
             <dd className="num text-sm">
-              {diff === null ? "—" : `${diff > 0 ? "+" : ""}${amd(diff)}`}
+              {diff === null ? "—" : `${diff > 0 ? "+" : ""}${money(diff)}`}
             </dd>
           </div>
         </dl>

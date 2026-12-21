@@ -457,7 +457,7 @@ function validateForPosting(
   }
   if (tx.direction === "exchange" && (!tx.assetOut || !tx.qtyOut))
     throw new EngineError("REQUIRED", { field: "assetOut" });
-  applyEconomicsRules(tx, vault.state.pack.id);
+  applyEconomicsRules(tx, vault.state.pack);
   applyRateRules(vault, tx);
   if (tx.relatedId && !vault.state.txs.has(tx.relatedId))
     throw new EngineError("NOT_FOUND", {

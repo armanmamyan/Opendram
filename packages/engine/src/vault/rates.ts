@@ -1,9 +1,16 @@
 import {
   DEFAULT_STABLECOINS,
+  RATE_SOURCES,
   rateEntrySchema,
   rateInputSchema,
   type RateEntry,
+  type RateSource,
 } from "../schema/index.ts";
+import {
+  packRateRequiredQuoteCcys,
+  packReferenceQuoteCcy,
+  packReferenceRateSource,
+} from "../schema/pack.ts";
 import { EngineError } from "../protocol/errors.ts";
 import { newId } from "./ids.ts";
 import { appendJsonl } from "./jsonl.ts";
@@ -13,11 +20,17 @@ import { validate } from "./validate.ts";
 import type { Vault } from "./vault.ts";
 
 /**
- * CBA does not publish stablecoin rates, so the desk enters the day's
- * calculation rate (AMD per unit) by hand. Weekends and holidays reuse the
- * last business day, up to this many days back.
+ * Regulators do not publish stablecoin rates, so the desk enters the day's
+ * reference rate (quote currency per unit) by hand. Weekends and holidays
+ * reuse the last business day, up to this many days back.
  */
 export const RATE_MAX_STALE_DAYS = 7;
+
+function asRateSource(source: string): RateSource {
+  return (RATE_SOURCES as readonly string[]).includes(source)
+    ? (source as RateSource)
+    : "manual";
+}
 
 export interface RateLookup {
   entry: RateEntry | null;
@@ -113,13 +126,14 @@ export async function recordRate(
       detail: `${asset} is not marked as a stablecoin in config/assets.yaml`,
     });
   const previous = vault.state.rates.get(rateKey(input.date, asset)) ?? null;
+  const pack = vault.state.pack;
   const row = rateEntrySchema.parse({
     id: newId("rate"),
     date: input.date,
     asset,
-    quote: "AMD",
+    quote: packReferenceQuoteCcy(pack),
     rate: input.rate,
-    source: "cba_manual",
+    source: asRateSource(packReferenceRateSource(pack)),
     note: input.note ?? "",
     removed: false,
     enteredBy: vault.actor,
@@ -181,17 +195,20 @@ export interface RateRuleInput {
 const RATE_REQUIRED_DIRECTIONS = new Set(["buy", "sell"]);
 
 /**
- * Stablecoin rows get the CBA calculation rate snapshotted from rates/ so the
- * posted row is self-contained. A stablecoin buy/sell quoted in AMD also
- * needs the actual transaction rate; it doubles as the unit price.
+ * Stablecoin rows get the pack reference rate snapshotted from rates/ so the
+ * posted row is self-contained. A stablecoin buy/sell quoted in a currency
+ * listed under `rules.referenceRate.requiredForQuoteCcys` also needs the
+ * actual transaction rate; it doubles as the unit price.
  */
 export function applyRateRules(vault: Vault, tx: RateRuleInput): void {
   if (!isStablecoin(vault, tx.asset)) return;
   const date = tx.bookedAt.slice(0, 10);
   const { entry } = lookupRate(vault, date, tx.asset);
-  const amdDeal =
-    tx.quoteCcy.toUpperCase() === "AMD" &&
+  const requiredQuotes = packRateRequiredQuoteCcys(vault.state.pack);
+  const quoteDeal =
+    requiredQuotes.includes(tx.quoteCcy.toUpperCase()) &&
     RATE_REQUIRED_DIRECTIONS.has(tx.direction);
+  const quoteCcy = packReferenceQuoteCcy(vault.state.pack);
 
   if (entry) {
     tx.calcRateNum = entry.rate;
@@ -202,29 +219,33 @@ export function applyRateRules(vault: Vault, tx: RateRuleInput): void {
     delete tx.calcRateNum;
     delete tx.calcRateDate;
     delete tx.calcRateId;
-    if (amdDeal)
+    if (quoteDeal)
       throw new EngineError("RATE_MISSING", {
         field: "calcRateNum",
         detail: `${tx.asset.toUpperCase()} ${date}`,
       });
   }
 
-  if (!amdDeal) {
+  if (!quoteDeal) {
     if (!tx.txRateNum) delete tx.txRateNum;
     return;
   }
   if (!tx.txRateNum && tx.price) tx.txRateNum = tx.price;
-  if (!tx.txRateNum && tx.fxRateNum && isAmdPair(tx, tx.asset))
+  if (!tx.txRateNum && tx.fxRateNum && isQuotePair(tx, tx.asset, quoteCcy))
     tx.txRateNum = tx.fxRateNum;
   if (!tx.txRateNum) throw new EngineError("REQUIRED", { field: "txRateNum" });
   if (!tx.price) tx.price = tx.txRateNum;
   if (!tx.notionalQuote) tx.notionalQuote = mul(tx.qty, tx.price);
 }
 
-/** An AMD ↔ asset FX leg states the same number as the deal rate. */
-function isAmdPair(tx: RateRuleInput, asset: string): boolean {
+/** A quoteCcy ↔ asset FX leg states the same number as the deal rate. */
+function isQuotePair(
+  tx: RateRuleInput,
+  asset: string,
+  quoteCcy: string,
+): boolean {
   const pair = [tx.fxFrom?.toUpperCase(), tx.fxTo?.toUpperCase()];
-  return pair.includes("AMD") && pair.includes(asset.toUpperCase());
+  return pair.includes(quoteCcy) && pair.includes(asset.toUpperCase());
 }
 
 function daysBetween(from: string, to: string): number {

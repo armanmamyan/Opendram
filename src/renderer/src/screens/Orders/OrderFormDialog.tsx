@@ -73,7 +73,7 @@ export function OrderFormDialog({
     asset: "USDT",
     network: "tron",
     qty: "",
-    quoteCcy: "AMD",
+    quoteCcy: "USD",
     quotedRate: "",
     dueAt: "",
     note: "",

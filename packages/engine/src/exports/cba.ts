@@ -257,13 +257,23 @@ export function buildManifest(
  * (singular customer); an ad-hoc export carries arrays. Fields the engine
  * does not store yet (external_user_id, applicant data, cba_casp_code) are
  * emitted as null / empty rather than invented.
+ *
+ * Pass `profile: "generic"` for neutral rate field names (`rate_num` /
+ * `rate_date`) and without CBA-only top-level keys. AM-2026 keeps the
+ * historical CBA shape.
  */
-export function buildCbaExportObject(data: ExportDataset): unknown {
+export function buildCbaExportObject(
+  data: ExportDataset,
+  opts: { profile?: "cba" | "generic" | "mica_rts" } = {},
+): unknown {
+  const profile = opts.profile ?? "cba";
+  const cba = profile === "cba";
   const m = data.manifest;
   return {
     casp_id: m.caspId,
-    cba_casp_code: null,
-    cba_ref: null,
+    ...(cba
+      ? { cba_casp_code: null, cba_ref: null }
+      : { regulator_code: null, regulator_ref: null }),
     generated_at: m.generatedAtUtc,
     entry_seq_from: m.entrySeqFrom,
     entry_seq_to: m.entrySeqTo,
@@ -340,8 +350,15 @@ export function buildCbaExportObject(data: ExportDataset): unknown {
       fx_rate_at: t.fxRateAt ?? null,
       fx_source: t.fxSource ?? null,
       network: t.network ?? null,
-      cba_rate_num: t.calcRateNum ?? null,
-      cba_rate_date: t.calcRateDate ?? null,
+      ...(cba
+        ? {
+            cba_rate_num: t.calcRateNum ?? null,
+            cba_rate_date: t.calcRateDate ?? null,
+          }
+        : {
+            rate_num: t.calcRateNum ?? null,
+            rate_date: t.calcRateDate ?? null,
+          }),
       tx_rate_num: t.txRateNum ?? null,
       source_of_funds: t.sourceOfFunds ?? null,
       fee_type: t.feeType ?? null,

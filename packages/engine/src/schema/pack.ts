@@ -9,16 +9,61 @@ export interface PackField {
 }
 export interface PackCustomField {
   key: string;
-  entity: "subject" | "tx";
+  entity: "subject" | "tx" | "wallet";
   type: "string" | "enum" | "boolean" | "decimal" | "date";
   options?: string[];
   label: Partial<Record<Locale, string>>;
+  /** Hard-required on write (extras.<key>). */
+  required?: boolean;
+  /** Soft warning when missing; does not block the write. */
+  warnIfMissing?: boolean;
 }
+
+export type PackExportProfile = "cba" | "generic" | "mica_rts";
+export type PackTravelRuleEnforcement = "warn" | "block";
+
+/** Jurisdiction-specific behaviour declared in pack YAML (optional). */
+export interface PackRules {
+  regulator?: { code: string; name: string };
+  referenceRate?: {
+    quoteCcy: string;
+    source: string;
+    requiredForQuoteCcys?: string[];
+    optional?: boolean;
+    label?: Partial<Record<Locale, string>>;
+  };
+  economics?: {
+    vatRateBpsDefault?: number;
+    cashDesk?: { ccy: string; capMinor: number; decimals?: number };
+    valuationCcys?: string[];
+  };
+  travelRule?: {
+    enabled: boolean;
+    enforcement: PackTravelRuleEnforcement;
+    fields?: string[];
+    selfHostedCheckThreshold?: { amount: number; ccy: string };
+  };
+  cdd?: {
+    occasionalTxThresholds?: Array<{
+      amount: number;
+      ccy: string;
+      label?: string;
+    }>;
+  };
+  retention?: { years: number; extendableToYears?: number };
+  riskFormIds?: string[];
+  exports?: { profile: PackExportProfile; regulatorJson?: string };
+}
+
 export interface PackMetadata {
   id: string;
   version: number;
   name: string;
   jurisdiction: string;
+  /** Present on shipped-pack listings so the UI can set defaults. */
+  timezone?: string;
+  quoteCcy?: string;
+  locale?: Locale;
 }
 export interface PackDefaults {
   timezoneDefault?: string;
@@ -44,6 +89,7 @@ export interface PackResolved extends PackMetadata {
     field: string;
     message: string;
   }[];
+  rules?: PackRules;
 }
 export interface PackOverride {
   fields?: Record<string, Partial<PackField>>;
@@ -56,6 +102,14 @@ export interface PackCustomization {
   customFields: PackCustomField[];
 }
 
+/** Soft warning collected at write time (does not block). */
+export interface PackWriteWarning {
+  entity: PackEntity;
+  field: string;
+  id: string;
+  message: string;
+}
+
 export function packLabel(
   pack: PackResolved,
   key: string,
@@ -65,4 +119,66 @@ export function packLabel(
   return (
     labels?.[locale as Locale] ?? labels?.en ?? labels?.hy ?? labels?.ru ?? key
   );
+}
+
+/** VAT default from pack economics rules (0 when unset). */
+export function packVatRateBpsDefault(pack: { rules?: PackRules }): number {
+  return pack.rules?.economics?.vatRateBpsDefault ?? 0;
+}
+
+/** Export profile; packs without rules default to generic. */
+export function packExportProfile(pack: {
+  rules?: PackRules;
+}): PackExportProfile {
+  return pack.rules?.exports?.profile ?? "generic";
+}
+
+/** JSON filename for regulator / ledger dump. */
+export function packRegulatorJsonName(pack: { rules?: PackRules }): string {
+  return (
+    pack.rules?.exports?.regulatorJson ??
+    (packExportProfile(pack) === "cba"
+      ? "cba-export.json"
+      : "ledger-export.json")
+  );
+}
+
+/** Quote currency for daily reference rates. */
+export function packReferenceQuoteCcy(pack: {
+  quoteCcy: string;
+  rules?: PackRules;
+}): string {
+  return (
+    pack.rules?.referenceRate?.quoteCcy?.toUpperCase() ??
+    pack.quoteCcy.toUpperCase()
+  );
+}
+
+/** Rate source written on new rate rows. */
+export function packReferenceRateSource(pack: { rules?: PackRules }): string {
+  return pack.rules?.referenceRate?.source ?? "manual";
+}
+
+/** Quote currencies that require a daily reference rate on buy/sell. */
+export function packRateRequiredQuoteCcys(pack: {
+  quoteCcy: string;
+  rules?: PackRules;
+}): string[] {
+  const ref = pack.rules?.referenceRate;
+  if (ref?.optional) return [];
+  if (ref?.requiredForQuoteCcys?.length)
+    return ref.requiredForQuoteCcys.map((c) => c.toUpperCase());
+  if (ref?.quoteCcy) return [ref.quoteCcy.toUpperCase()];
+  return [];
+}
+
+/** Deal valuation currencies offered for this pack. */
+export function packValuationCcys(pack: {
+  quoteCcy: string;
+  rules?: PackRules;
+}): string[] {
+  const fromRules = pack.rules?.economics?.valuationCcys;
+  if (fromRules?.length) return fromRules.map((c) => c.toUpperCase());
+  const quote = pack.quoteCcy.toUpperCase();
+  return quote === "USD" ? ["USD"] : [quote, "USD"];
 }

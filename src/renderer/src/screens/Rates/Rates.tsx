@@ -23,7 +23,7 @@ import { fmtDate, fmtDateTime } from "../../lib/format";
 
 const RATE_RE = /^\d+(\.\d+)?$/;
 
-/** Daily CBA calculation rate per stablecoin, entered by hand. */
+/** Daily pack reference rate per stablecoin, entered by hand. */
 export function Rates() {
   const { t } = useI18n();
   const locale = useLocale();

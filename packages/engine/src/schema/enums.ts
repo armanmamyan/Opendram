@@ -7,7 +7,8 @@
 export const SCHEMA_VERSION = 1 as const;
 export const VAULT_FORMAT = "casp-vault" as const;
 export const PROTOCOL_VERSION = "casp.engine.v1" as const;
-export const DEFAULT_TIMEZONE = "Asia/Yerevan" as const;
+/** Fallback when a vault/pack does not name a timezone (GENERIC uses UTC). */
+export const DEFAULT_TIMEZONE = "UTC" as const;
 
 export const LOCALES = ["hy", "ru", "en"] as const;
 export type Locale = (typeof LOCALES)[number];
@@ -264,10 +265,16 @@ export type FeeSide = (typeof FEE_SIDES)[number];
 export const RAIL_STATUSES = ["pending", "settled", "failed"] as const;
 export type RailStatus = (typeof RAIL_STATUSES)[number];
 
-/** Armenia pack: cash-desk crypto deals, 300,000.00 AMD. */
+/**
+ * Armenia pack cash-desk cap (300,000.00 AMD). Prefer
+ * `pack.rules.economics.cashDesk` at runtime; kept for fixtures and labels.
+ */
 export const AM_CASH_DESK_CAP_MINOR = 30_000_000;
 
-/** Armenian CASP service VAT, 20.00% in basis points. */
+/**
+ * Armenian CASP service VAT, 20.00% in basis points. Prefer
+ * `pack.rules.economics.vatRateBpsDefault` at runtime.
+ */
 export const AM_VAT_RATE_BPS = 2000;
 
 export const VAT_SERVICE_FEE_TYPES = [
@@ -294,8 +301,16 @@ export const NETWORKS = [
   "other",
 ] as const;
 
-/** Where a daily rate came from. v1 is manual entry of the CBA rate. */
-export const RATE_SOURCES = ["cba_manual"] as const;
+/**
+ * Where a daily reference rate came from. Packs pick one via
+ * `rules.referenceRate.source`; existing AMD/cba_manual rows stay readable.
+ */
+export const RATE_SOURCES = [
+  "cba_manual",
+  "nbg_manual",
+  "ecb_manual",
+  "manual",
+] as const;
 export type RateSource = (typeof RATE_SOURCES)[number];
 
 /** KYT risk-factor rows on a transaction (kyt/events.jsonl). */
@@ -342,8 +357,11 @@ export type OrderStatus = (typeof ORDER_STATUSES)[number];
 export const DEAL_TYPES = ["buy", "sell", "exchange", "consultancy"] as const;
 export type DealType = (typeof DEAL_TYPES)[number];
 
-/** Common valuation currency of a deal. Both use 2 minor decimals. */
-export const DEAL_VALUATION_CCYS = ["AMD", "USD"] as const;
+/**
+ * Known deal valuation currencies (2 minor decimals). Packs may narrow the
+ * UI list via `rules.economics.valuationCcys`; schema accepts any of these.
+ */
+export const DEAL_VALUATION_CCYS = ["AMD", "USD", "GEL", "EUR"] as const;
 export type DealValuationCcy = (typeof DEAL_VALUATION_CCYS)[number];
 
 /** Where a crypto movement (or the fiat leg) is settled. */

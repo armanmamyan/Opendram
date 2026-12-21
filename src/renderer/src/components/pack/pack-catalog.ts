@@ -4,7 +4,7 @@ import type { MessageKey } from "../../i18n";
 export interface CatalogField {
   key: string;
   labelKey: MessageKey;
-  entity: "subject" | "tx";
+  entity: "subject" | "tx" | "wallet";
 }
 
 /** Built-in fields the CUSTOM editor can show or require. Core identity fields stay locked. */
@@ -73,7 +73,7 @@ export const BUILTIN_FIELDS: CatalogField[] = [
 
 export const LOCKED_FIELDS: {
   labelKey: MessageKey;
-  entity: "subject" | "tx";
+  entity: "subject" | "tx" | "wallet";
 }[] = [
   { labelKey: "subjects.form.displayName", entity: "subject" },
   { labelKey: "subjects.form.kind", entity: "subject" },
@@ -101,7 +101,7 @@ export interface CustomFieldDraft {
   id: string;
   key: string;
   keyTouched: boolean;
-  entity: "subject" | "tx";
+  entity: "subject" | "tx" | "wallet";
   type: PackCustomField["type"];
   options: string;
   labelHy: string;

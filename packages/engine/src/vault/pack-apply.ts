@@ -1,5 +1,9 @@
 import { EngineError } from "../protocol/errors.ts";
-import type { PackResolved } from "../schema/pack.ts";
+import type {
+  PackCustomField,
+  PackEntity,
+  PackWriteWarning,
+} from "../schema/pack.ts";
 import type { Vault } from "./vault.ts";
 
 export function packDefaults(
@@ -16,6 +20,15 @@ export function packDefaults(
   return out;
 }
 
+function isEmpty(value: unknown): boolean {
+  return (
+    value === undefined ||
+    value === null ||
+    value === "" ||
+    (Array.isArray(value) && value.length === 0)
+  );
+}
+
 export function checkRequired(
   vault: Vault,
   entity: string,
@@ -27,17 +40,43 @@ export function checkRequired(
     if (!rule.required) continue;
     if (!key.startsWith(`${entity}.`)) continue;
     const field = key.slice(entity.length + 1);
-    const value = fields[field];
-    const empty =
-      value === undefined ||
-      value === null ||
-      value === "" ||
-      (Array.isArray(value) && value.length === 0);
-    if (empty)
+    if (isEmpty(fields[field]))
       throw new EngineError("REQUIRED", {
         field,
         detail: `${pack.id}: ${key} is required by pack`,
       });
+  }
+
+  const extras =
+    fields.extras &&
+    typeof fields.extras === "object" &&
+    !Array.isArray(fields.extras)
+      ? (fields.extras as Record<string, unknown>)
+      : {};
+  for (const cf of pack.customFields ?? []) {
+    if (cf.entity !== entity) continue;
+    if (!cf.required) continue;
+    if (isEmpty(extras[cf.key]))
+      throw new EngineError("REQUIRED", {
+        field: `extras.${cf.key}`,
+        detail: `${pack.id}: extras.${cf.key} is required by pack`,
+      });
+  }
+
+  const travel = pack.rules?.travelRule;
+  if (
+    travel?.enabled &&
+    travel.enforcement === "block" &&
+    entity === "tx" &&
+    travel.fields?.length
+  ) {
+    for (const key of travel.fields) {
+      if (isEmpty(extras[key]))
+        throw new EngineError("REQUIRED", {
+          field: `extras.${key}`,
+          detail: `${pack.id}: travel rule field extras.${key} is required`,
+        });
+    }
   }
 }
 
@@ -45,9 +84,82 @@ function sameExtra(a: unknown, b: unknown): boolean {
   return JSON.stringify(a) === JSON.stringify(b);
 }
 
+function customFor(
+  vault: Vault,
+  entity: "subject" | "tx" | "wallet",
+): PackCustomField[] {
+  return (vault.state.pack.customFields ?? []).filter(
+    (f) => f.entity === entity,
+  );
+}
+
+/**
+ * Soft warnings for missing optional pack custom fields and travel-rule
+ * fields when enforcement is "warn". Never blocks the write.
+ */
+export function collectPackWarnings(
+  vault: Vault,
+  entity: "subject" | "tx" | "wallet",
+  fields: Record<string, unknown>,
+): PackWriteWarning[] {
+  const pack = vault.state.pack;
+  const out: PackWriteWarning[] = [];
+  const extras =
+    fields.extras &&
+    typeof fields.extras === "object" &&
+    !Array.isArray(fields.extras)
+      ? (fields.extras as Record<string, unknown>)
+      : {};
+
+  for (const cf of customFor(vault, entity)) {
+    if (!cf.warnIfMissing || cf.required) continue;
+    if (!isEmpty(extras[cf.key])) continue;
+    out.push({
+      entity: entity as PackEntity,
+      field: `extras.${cf.key}`,
+      id: `warnIfMissing:${cf.key}`,
+      message: `${pack.id}: extras.${cf.key} is recommended by pack`,
+    });
+  }
+
+  const travel = pack.rules?.travelRule;
+  if (
+    travel?.enabled &&
+    travel.enforcement === "warn" &&
+    entity === "tx" &&
+    travel.fields?.length
+  ) {
+    for (const key of travel.fields) {
+      if (!isEmpty(extras[key])) continue;
+      out.push({
+        entity: "tx",
+        field: `extras.${key}`,
+        id: `travelRule:${key}`,
+        message: `${pack.id}: travel rule field extras.${key} is recommended`,
+      });
+    }
+  }
+
+  for (const w of pack.warnings ?? []) {
+    if (w.entity !== entity) continue;
+    const value = w.field.startsWith("extras.")
+      ? extras[w.field.slice("extras.".length)]
+      : fields[w.field];
+    if (!isEmpty(value)) continue;
+    out.push({
+      entity: w.entity,
+      field: w.field,
+      id: w.id,
+      message: w.message,
+    });
+  }
+
+  return out;
+}
+
 export function validateExtras(
   vault: Vault,
-  entity: "subject" | "tx",
+  entity: "subject" | "tx" | "wallet",
   extras: unknown,
   previous?: unknown,
 ): void {
@@ -55,8 +167,13 @@ export function validateExtras(
   if (typeof extras !== "object" || Array.isArray(extras))
     throw new EngineError("VALIDATION", { field: "extras" });
   const pack = vault.state.pack;
-  const custom = (pack.customFields ?? []).filter((f) => f.entity === entity);
+  const custom = customFor(vault, entity);
   const known = new Set(custom.map((f) => f.key));
+  // Travel-rule field keys are also allowed on txs even when not listed as customFields.
+  const travel = pack.rules?.travelRule;
+  if (travel?.enabled && entity === "tx") {
+    for (const key of travel.fields ?? []) known.add(key);
+  }
   const prev =
     previous && typeof previous === "object" && !Array.isArray(previous)
       ? (previous as Record<string, unknown>)

@@ -52,7 +52,7 @@ export function dealPrefillFromOrder(
   )
     return null;
   const ccy = order.quoteCcy.toUpperCase();
-  const valuationCcy: DealValuationCcy = ccy === "USD" ? "USD" : "AMD";
+  const valuationCcy = ccy as DealValuationCcy;
   const terms = orderTerms(order);
   const row = (r: OrderRow): DealOrderPrefillMovement => ({
     asset: r.asset,
