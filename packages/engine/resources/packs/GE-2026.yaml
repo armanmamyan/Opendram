@@ -1,0 +1,217 @@
+id: GE-2026
+version: "1"
+name: Georgia NBG VASP pack
+jurisdiction: GE
+locale: en
+timezone: Asia/Tbilisi
+quoteCcy: GEL
+defaults:
+  subject.residency: GE
+  subject.nationality: GE
+  subject.docCountry: GE
+fields:
+  subject.dob: { visible: true, required: true, section: identity }
+  subject.docType: { visible: true, required: true, section: identity }
+  subject.docNumber: { visible: true, required: true, section: identity }
+  subject.docCountry: { visible: true, required: true, section: identity }
+  subject.address: { visible: true, required: true, section: identity }
+  subject.nationality: { visible: true, required: true, section: identity }
+  subject.legalName: { visible: true, required: true, section: identity }
+  subject.registrationNumber: { visible: true, required: true, section: identity }
+  subject.residency: { visible: true, required: true, section: kyc }
+  tx.direction: { visible: true, required: true, section: deal }
+  tx.asset: { visible: true, required: true, section: deal }
+  tx.qty: { visible: true, required: true, section: deal }
+  tx.bookedAt: { visible: true, required: true, section: deal }
+labels: {}
+enums: {}
+rules:
+  regulator:
+    code: NBG
+    name: National Bank of Georgia
+  referenceRate:
+    quoteCcy: GEL
+    source: nbg_manual
+    optional: true
+    label:
+      en: NBG reference rate
+      hy: ԱԲԳ հաշվարկային փոխարժեք
+      ru: Справочный курс НБГ
+  economics:
+    vatRateBpsDefault: 0
+    valuationCcys: [GEL, USD]
+  travelRule:
+    enabled: true
+    enforcement: warn
+    fields:
+      [
+        originatorName,
+        originatorAddressOrId,
+        beneficiaryName,
+        beneficiaryVasp,
+        counterpartyAddressType,
+        selfHostedOwnershipVerified,
+        originatorLei,
+        beneficiaryLei,
+      ]
+  cdd:
+    occasionalTxThresholds:
+      - { amount: 1000, ccy: USD, label: "Georgia AML/CFT Art. 11(1)(b) USD" }
+      - { amount: 1000, ccy: EUR, label: "Georgia AML/CFT Art. 11(1)(b) EUR" }
+      - { amount: 3000, ccy: GEL, label: "Georgia AML/CFT Art. 11(1)(b) GEL" }
+  retention:
+    years: 5
+    extendableToYears: 10
+  riskFormIds: [ge-cdd-high-risk]
+  exports:
+    profile: generic
+    regulatorJson: ledger-export.json
+exports:
+  xlsx:
+    subjects:
+      [
+        id,
+        localNo,
+        displayName,
+        kind,
+        status,
+        risk,
+        residency,
+        nationality,
+        kycLevel,
+        kycStatus,
+        taxId,
+        docType,
+        docNumber,
+        docCountry,
+        address,
+        email,
+        phone,
+      ]
+    transactions:
+      [
+        id,
+        localNo,
+        status,
+        bookedAt,
+        direction,
+        kind,
+        asset,
+        qty,
+        price,
+        quoteCcy,
+        notionalQuote,
+        settlement,
+        fee,
+        primarySubjectId,
+        fromWalletId,
+        toWalletId,
+        txRef,
+        calcRateNum,
+        calcRateDate,
+        txRateNum,
+        note,
+        hash,
+      ]
+    wallets:
+      [
+        id,
+        localNo,
+        label,
+        chain,
+        network,
+        address,
+        addressType,
+        status,
+        risk,
+      ]
+customFields:
+  - key: beneficialOwner
+    entity: subject
+    type: string
+    warnIfMissing: true
+    label:
+      en: Beneficial owner
+      hy: Իրական շահառու
+      ru: Бенефициарный владелец
+  - key: placeOfBirth
+    entity: subject
+    type: string
+    warnIfMissing: true
+    label:
+      en: Place of birth
+      hy: Ծննդավայր
+      ru: Место рождения
+  - key: purposeOfRelationship
+    entity: subject
+    type: string
+    warnIfMissing: true
+    label:
+      en: Purpose of relationship
+      hy: Հարաբերության նպատակ
+      ru: Цель отношений
+  - key: expectedMonthlyVolumeGel
+    entity: subject
+    type: decimal
+    warnIfMissing: true
+    label:
+      en: Expected monthly volume (GEL)
+      hy: Սպասվող ամսական ծավալ (լարի)
+      ru: Ожидаемый месячный объём (лари)
+  - key: originatorName
+    entity: tx
+    type: string
+    label:
+      en: Originator name
+      hy: Ուղարկողի անուն
+      ru: Имя отправителя
+  - key: originatorAddressOrId
+    entity: tx
+    type: string
+    label:
+      en: Originator address or ID
+      hy: Ուղարկողի հասցե կամ ID
+      ru: Адрес или ID отправителя
+  - key: beneficiaryName
+    entity: tx
+    type: string
+    label:
+      en: Beneficiary name
+      hy: Ստացողի անուն
+      ru: Имя получателя
+  - key: beneficiaryVasp
+    entity: tx
+    type: string
+    label:
+      en: Beneficiary provider (VASP)
+      hy: Ստացողի մատակարար (VASP)
+      ru: Провайдер получателя (VASP)
+  - key: counterpartyAddressType
+    entity: tx
+    type: enum
+    options: [vasp, self_hosted, unknown]
+    label:
+      en: Counterparty address type
+      hy: Կողմի հասցեի տեսակ
+      ru: Тип адреса контрагента
+  - key: selfHostedOwnershipVerified
+    entity: tx
+    type: boolean
+    label:
+      en: Self-hosted ownership verified
+      hy: Ինքնասպասարկվող սեփականությունը հաստատված է
+      ru: Владение self-hosted подтверждено
+  - key: originatorLei
+    entity: tx
+    type: string
+    label:
+      en: Originator LEI
+      hy: Ուղարկողի LEI
+      ru: LEI отправителя
+  - key: beneficiaryLei
+    entity: tx
+    type: string
+    label:
+      en: Beneficiary LEI
+      hy: Ստացողի LEI
+      ru: LEI получателя

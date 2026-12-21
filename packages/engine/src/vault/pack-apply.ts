@@ -29,6 +29,9 @@ function isEmpty(value: unknown): boolean {
   );
 }
 
+/** Built-in subject fields that packs may mark required only for legal entities. */
+const LEGAL_ENTITY_ONLY_FIELDS = new Set(["legalName", "registrationNumber"]);
+
 export function checkRequired(
   vault: Vault,
   entity: string,
@@ -40,6 +43,12 @@ export function checkRequired(
     if (!rule.required) continue;
     if (!key.startsWith(`${entity}.`)) continue;
     const field = key.slice(entity.length + 1);
+    if (
+      entity === "subject" &&
+      LEGAL_ENTITY_ONLY_FIELDS.has(field) &&
+      fields.kind !== "legal_entity"
+    )
+      continue;
     if (isEmpty(fields[field]))
       throw new EngineError("REQUIRED", {
         field,
@@ -154,7 +163,45 @@ export function collectPackWarnings(
     });
   }
 
+  if (entity === "tx") {
+    const thresholds = pack.rules?.cdd?.occasionalTxThresholds;
+    if (thresholds?.length) {
+      const quote = String(fields.quoteCcy ?? "")
+        .trim()
+        .toUpperCase();
+      const notional = txNotionalMajor(fields);
+      if (quote && notional !== null) {
+        for (const th of thresholds) {
+          if (th.ccy.toUpperCase() !== quote) continue;
+          if (notional < th.amount) continue;
+          out.push({
+            entity: "tx",
+            field: "notionalQuote",
+            id: `occasionalTx:${th.ccy.toUpperCase()}`,
+            message:
+              th.label ??
+              `${pack.id}: occasional VA transaction at or above ${th.amount} ${th.ccy} — complete CDD`,
+          });
+        }
+      }
+    }
+  }
+
   return out;
+}
+
+/** Best-effort major-unit notional for CDD threshold comparisons. */
+function txNotionalMajor(fields: Record<string, unknown>): number | null {
+  const direct = fields.notionalQuote;
+  if (typeof direct === "string" && direct.trim() !== "") {
+    const n = Number(direct);
+    if (Number.isFinite(n)) return n;
+  }
+  if (typeof direct === "number" && Number.isFinite(direct)) return direct;
+  const qty = Number(fields.qty);
+  const price = Number(fields.price);
+  if (Number.isFinite(qty) && Number.isFinite(price)) return qty * price;
+  return null;
 }
 
 export function validateExtras(
