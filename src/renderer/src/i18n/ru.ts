@@ -42,6 +42,7 @@ export const ru: Record<MessageKey, string> = {
     "После входа откройте «Клиенты» или «Сделки». Пока вы в сети, изменения коллег отображаются автоматически.",
   "workspace.newLink": "Создать ещё одно приглашение",
   "settings.pack.am": "Армения (AM-2026)",
+  "settings.pack.euMica": "ЕС MiCA (EU-MICA-2026)",
   "settings.pack.generic": "Общие требования",
   "settings.pack.personal": "Свои настройки",
   "subjects.transactionCount": "Сделки · {count}",

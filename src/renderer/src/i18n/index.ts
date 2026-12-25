@@ -490,10 +490,12 @@ export function packLabel(id: string, locale: Locale): string {
   const label =
     id === "AM-2026"
       ? "settings.pack.am"
-      : id === "GENERIC"
-        ? "settings.pack.generic"
-        : id === "CUSTOM"
-          ? "settings.pack.personal"
-          : null;
+      : id === "EU-MICA-2026"
+        ? "settings.pack.euMica"
+        : id === "GENERIC"
+          ? "settings.pack.generic"
+          : id === "CUSTOM"
+            ? "settings.pack.personal"
+            : null;
   return label ? (dictionaries[locale][label] ?? id) : id;
 }

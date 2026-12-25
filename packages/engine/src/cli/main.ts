@@ -9,7 +9,7 @@ import {
 const HELP = `casp-vault — Open Dram command line (same engine as the desktop app)
 
 Usage:
-  casp-vault init <parentDir> <name> [--display "Desk name"] [--locale hy|ru|en] [--tz UTC] [--pack GENERIC|AM-2026|CUSTOM] [--seed]
+  casp-vault init <parentDir> <name> [--display "Desk name"] [--locale hy|ru|en] [--tz UTC] [--pack GENERIC|AM-2026|EU-MICA-2026|CUSTOM] [--seed]
   casp-vault open <vaultPath> stat
   casp-vault open <vaultPath> subject list [--query q] [--status s]
   casp-vault open <vaultPath> subject get <id>

@@ -3,6 +3,7 @@ import { packExportProfile, packRegulatorJsonName } from "../schema/pack.ts";
 import { ensureDir, writeAtomic } from "../vault/fs.ts";
 import type { Vault } from "../vault/vault.ts";
 import { buildCbaExportObject } from "./cba.ts";
+import { MICA_RTS_DISCLAIMER } from "./mica-rts.ts";
 import {
   collect,
   exportScopeSchema,
@@ -32,10 +33,17 @@ export async function exportMarkdown(
   const manifestTitle =
     profile === "cba"
       ? "CBA manifest (CASP_LEDGER_DIRECTIONAL §14)"
-      : "Ledger manifest";
+      : profile === "mica_rts"
+        ? "Ledger manifest (MiCA RTS best-effort export)"
+        : "Ledger manifest";
+  const micaNote =
+    profile === "mica_rts"
+      ? `\n> ${MICA_RTS_DISCLAIMER}\n\nXLSX Orders / Transactions / On-chain sheets map to Delegated Regulation (EU) 2025/1140 Annex Tables 2 / 3 / 4 with UTC ISO 8601 timestamps.\n\n`
+      : "";
   await writeAtomic(
     path.join(dir, "README.md"),
     header +
+      micaNote +
       `${manifestTitle}:\n\n` +
       `| Key | Value |\n|---|---|\n` +
       `| casp_id | ${m.caspId} |\n` +

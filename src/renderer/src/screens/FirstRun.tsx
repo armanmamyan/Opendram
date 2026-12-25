@@ -101,6 +101,7 @@ export function FirstRun({
   const [packOptions, setPackOptions] = useState<string[]>([
     "GENERIC",
     "AM-2026",
+    "EU-MICA-2026",
     "CUSTOM",
   ]);
   const [packMeta, setPackMeta] = useState<
@@ -108,6 +109,7 @@ export function FirstRun({
   >({
     GENERIC: { timezone: "UTC", quoteCcy: "USD" },
     "AM-2026": { timezone: "Asia/Yerevan", quoteCcy: "AMD" },
+    "EU-MICA-2026": { timezone: "UTC", quoteCcy: "EUR" },
     CUSTOM: { timezone: "UTC", quoteCcy: "USD" },
   });
 
