@@ -16,6 +16,7 @@ export function CustomFieldsEditor({
   const { naming } = useApp();
   const subjectLabel = naming?.subject ?? t("nav.subjects");
   const transactionLabel = naming?.transaction ?? t("nav.transactions");
+  const walletLabel = naming?.wallet ?? t("nav.wallets");
   return (
     <div className="space-y-3">
       <p className="text-muted-foreground text-xs">
@@ -32,6 +33,7 @@ export function CustomFieldsEditor({
             draft={draft}
             subjectLabel={subjectLabel}
             transactionLabel={transactionLabel}
+            walletLabel={walletLabel}
             onChange={(next) =>
               onChange(
                 drafts.map((item) => (item.id === next.id ? next : item)),

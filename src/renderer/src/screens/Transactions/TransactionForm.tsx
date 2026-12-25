@@ -6,10 +6,13 @@ import {
   SuggestionInput,
 } from "../../components/controls";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { toast } from "sonner";
 import { useI18n } from "@apollo/kit";
 import { PageHeader } from "../../components/PageHeader";
 import {
   NETWORKS,
+  packRateRequiredQuoteCcys,
+  packVatRateBpsDefault,
   SETTLEMENTS,
   TX_DIRECTIONS,
   TX_KINDS,
@@ -34,7 +37,13 @@ import {
   failureOf,
   useLocale,
 } from "../../components/bits";
-import { applyCustomExtras, CustomFieldInput } from "../../components/pack";
+import {
+  applyCustomExtras,
+  CustomFieldInput,
+  customFieldRequired,
+  packWarningText,
+  shownCustomFields,
+} from "../../components/pack";
 import { offsetForTimezone } from "../../lib/format";
 import { enumLabel } from "../../i18n";
 import { KycGateNotice } from "../../components/kyc";
@@ -66,6 +75,7 @@ export function TransactionForm({
   const visible = (key: string): boolean => pack?.fields[key]?.visible ?? true;
   const required = (key: string): boolean =>
     pack?.fields[key]?.required ?? false;
+  const vatRateBpsDefault = pack ? packVatRateBpsDefault(pack) : undefined;
   const { navigate, route } = useRouter();
   const tz = vault?.timezone ?? pack?.timezone ?? "UTC";
   const offset = useMemo(() => offsetForTimezone(tz), [tz]);
@@ -116,6 +126,7 @@ export function TransactionForm({
       subjectId: route.query.get("subject"),
       adjusting: Boolean(adjustOf),
       quoteCcy: pack?.quoteCcy,
+      vatRateBpsDefault,
     });
     if (order && !src) {
       const o = order.meta;
@@ -159,6 +170,7 @@ export function TransactionForm({
     orderId,
     orderRole,
     pack?.quoteCcy,
+    vatRateBpsDefault,
   ]);
 
   // A failure inside the collapsed step has to be visible to be fixed.
@@ -183,15 +195,7 @@ export function TransactionForm({
   const stablecoins = ratesToday?.stablecoins ?? [];
   const assetCode = f.asset.trim().toUpperCase();
   const isStable = stablecoins.includes(assetCode);
-  const rateQuoteCcys =
-    pack?.rules?.referenceRate?.requiredForQuoteCcys ??
-    (pack?.rules?.referenceRate?.optional
-      ? []
-      : pack?.rules?.referenceRate?.quoteCcy
-        ? [pack.rules.referenceRate.quoteCcy]
-        : pack?.quoteCcy
-          ? [pack.quoteCcy]
-          : ["AMD"]);
+  const rateQuoteCcys = pack ? packRateRequiredQuoteCcys(pack) : [];
   const rated = usesTxRate(f, stablecoins, rateQuoteCcys);
   const computedNotional =
     isDecimalInput(f.qty) && isDecimalInput(f.price)
@@ -200,10 +204,11 @@ export function TransactionForm({
   const networkSuggestions = assets?.crypto.find(
     (a) => a.code.toUpperCase() === assetCode,
   )?.networks ?? [...NETWORKS];
-  const txCustomFields = (pack?.customFields ?? []).filter(
-    (field) => field.entity === "tx",
-  );
-  const requiredInMore = required("tx.fee") || required("tx.venue");
+  const txCustomFields = shownCustomFields(pack?.customFields, "tx");
+  const requiredInMore =
+    required("tx.fee") ||
+    required("tx.venue") ||
+    txCustomFields.some((field) => customFieldRequired(field));
 
   function payload() {
     const mergedExtras = applyCustomExtras(
@@ -236,6 +241,8 @@ export function TransactionForm({
           changes,
           reason: reason || "adjustment",
         });
+        const warned = packWarningText(row.packWarnings, pack, locale, t);
+        if (warned) toast.warning(warned);
         allowNavigation();
         setDirty(false);
         navigate(`/transactions/${row.id}`);
@@ -251,6 +258,8 @@ export function TransactionForm({
               return call("tx.post", { id: draftId });
             })()
           : await call("tx.post", { tx: payload() });
+        const warned = packWarningText(row.packWarnings, pack, locale, t);
+        if (warned) toast.warning(warned);
         allowNavigation();
         setDirty(false);
         if (order) {
@@ -380,6 +389,7 @@ export function TransactionForm({
       id={`tf-extras-${field.key}`}
       field={field}
       value={extras[field.key]}
+      error={errFor(`extras.${field.key}`)}
       onChange={(value) => {
         setDirty(true);
         setExtras({ ...extras, [field.key]: value });

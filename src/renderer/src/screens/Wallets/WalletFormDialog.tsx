@@ -21,7 +21,12 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { call, failureMessage } from "../../lib/casp";
-import { useOp } from "../../lib/store";
+import { useApp, useOp } from "../../lib/store";
+import {
+  applyCustomExtras,
+  CustomFieldInput,
+  shownCustomFields,
+} from "../../components/pack";
 import {
   EnumSelect,
   ErrorBanner,
@@ -70,10 +75,13 @@ export function WalletFormDialog({
 }) {
   const { t } = useI18n();
   const locale = useLocale();
+  const { pack } = useApp();
   const [dirty, setDirty] = useState(false);
   const [busy, startTransition] = useTransition();
   const [f, setF] = useState<WalletForm & { rev?: number }>({});
   const [subjectId, setSubjectId] = useState("");
+  const [extras, setExtras] = useState<Record<string, unknown>>({});
+  const [storedExtras, setStoredExtras] = useState<Record<string, unknown>>({});
   const [failure, setFailure] = useState<EngineFailure | null>(null);
   const organization = f.organization ?? false;
   const pickCustomer = open && !existing && !subject && !organization;
@@ -89,6 +97,8 @@ export function WalletFormDialog({
     if (!dirty) {
       setFailure(null);
       setSubjectId(subject?.id ?? "");
+      setStoredExtras(existing?.extras ?? {});
+      setExtras(existing?.extras ?? {});
       setF(
         existing
           ? { ...existing }
@@ -111,11 +121,24 @@ export function WalletFormDialog({
   };
   const errFor = (field: string) =>
     failure?.field === field ? failureMessage(failure, locale) : null;
+  const customFields = shownCustomFields(pack?.customFields, "wallet");
   async function submit() {
     setFailure(null);
     try {
+      const mergedExtras = applyCustomExtras(
+        storedExtras,
+        extras,
+        customFields,
+      );
+      const keepExtras =
+        Object.keys(mergedExtras).length > 0 ||
+        Object.keys(storedExtras).length > 0;
       const rec = await call("wallet.upsert", {
-        wallet: { ...f, id: existing?.id },
+        wallet: {
+          ...f,
+          id: existing?.id,
+          ...(keepExtras ? { extras: mergedExtras } : {}),
+        },
         expectedRevision: f.rev,
       });
       if (!existing && !organization && subjectId)
@@ -297,6 +320,23 @@ export function WalletFormDialog({
               />
             </Field>
           </div>
+          {customFields.length > 0 ? (
+            <div className="grid grid-cols-2 gap-3">
+              {customFields.map((field) => (
+                <CustomFieldInput
+                  key={field.key}
+                  id={`wf-extras-${field.key}`}
+                  field={field}
+                  value={extras[field.key]}
+                  error={errFor(`extras.${field.key}`)}
+                  onChange={(value) => {
+                    setDirty(true);
+                    setExtras((s) => ({ ...s, [field.key]: value }));
+                  }}
+                />
+              ))}
+            </div>
+          ) : null}
           <DialogFooter>
             <RecordDialogCancel />
             <Button type="submit" disabled={busy}>

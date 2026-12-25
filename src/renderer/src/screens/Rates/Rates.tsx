@@ -18,6 +18,7 @@ import {
 } from "../../components/bits";
 import { call } from "../../lib/casp";
 import { useApp, useOp } from "../../lib/store";
+import { useRefRateText } from "../../lib/useRefRateText";
 import { useRouter } from "../../lib/router";
 import { fmtDate, fmtDateTime } from "../../lib/format";
 
@@ -28,6 +29,7 @@ export function Rates() {
   const { t } = useI18n();
   const locale = useLocale();
   const { workspace } = useApp();
+  const rateText = useRefRateText();
   const canEdit = !workspace || workspace.profile.role === "owner";
   const { route } = useRouter();
   const { data: today } = useOp(() => call("rates.today"), []);
@@ -88,7 +90,7 @@ export function Rates() {
     },
     {
       key: "rate",
-      header: t("rates.rate"),
+      header: rateText("rates.rate"),
       align: "right",
       cell: (r) => <span className="num">{r.rate}</span>,
       width: "140px",
@@ -129,8 +131,8 @@ export function Rates() {
   return (
     <div className="mx-auto max-w-3xl p-6">
       <PageHeader
-        title={t("rates.title")}
-        description={t("rates.description")}
+        title={rateText("rates.title")}
+        description={rateText("rates.description")}
       />
       <form
         className="border-border bg-card space-y-4 rounded-md border p-4"
@@ -178,7 +180,7 @@ export function Rates() {
               return (
                 <Field
                   key={c}
-                  label={`${c} · ${t("rates.rate")}`}
+                  label={`${c} · ${rateText("rates.rate")}`}
                   htmlFor={`rate-${c}`}
                   error={bad ? t("common.invalidNumber") : null}
                 >

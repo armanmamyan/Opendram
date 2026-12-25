@@ -17,7 +17,9 @@ import {
   useLocale,
 } from "../../components/bits";
 import { call, failureMessage } from "../../lib/casp";
+import { packReferenceQuoteCcy } from "@apollo/engine/schema";
 import { useApp, useOp } from "../../lib/store";
+import { useRefRateText } from "../../lib/useRefRateText";
 import { useRouter } from "../../lib/router";
 import { fmtDate, fmtDateTime } from "../../lib/format";
 import { OrderStage } from "./OrderStage";
@@ -53,7 +55,9 @@ export function OrderDetail({
     OrderListItem["movements"][number] | null
   >(null);
   const [rowRates, setRowRates] = useState<Record<string, string>>({});
-  const { workspace } = useApp();
+  const { workspace, pack } = useApp();
+  const refCcy = pack ? packReferenceQuoteCcy(pack) : "";
+  const rateText = useRefRateText();
 
   if (error)
     return (
@@ -269,10 +273,10 @@ export function OrderDetail({
           ] as [string, React.ReactNode],
         ]),
     [
-      t("orders.detail.cbaRate"),
+      rateText("orders.detail.cbaRate"),
       o.calcRateNum ? (
         <span key="c" className="num">
-          {o.calcRateNum} AMD · {fmtDate(o.calcRateDate, locale)}
+          {o.calcRateNum} {refCcy} · {fmtDate(o.calcRateDate, locale)}
         </span>
       ) : (
         "—"

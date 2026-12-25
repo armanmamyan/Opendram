@@ -3,7 +3,11 @@ import { toast } from "sonner";
 import { useI18n } from "@apollo/kit";
 import type { TxListItem } from "@apollo/engine";
 import type { EngineFailure } from "@apollo/engine/protocol";
-import { localUserName, NETWORKS } from "@apollo/engine/schema";
+import {
+  localUserName,
+  NETWORKS,
+  packRateRequiredQuoteCcys,
+} from "@apollo/engine/schema";
 import {
   calculateDeal,
   dealDefaultVatRateBps,
@@ -13,7 +17,12 @@ import { Button } from "@/components/ui/button";
 import { PageHeader } from "../../../components/PageHeader";
 import { ErrorBanner, failureOf, useLocale } from "../../../components/bits";
 import { Checkbox } from "../../../components/controls";
-import { applyCustomExtras, CustomFieldInput } from "../../../components/pack";
+import {
+  applyCustomExtras,
+  CustomFieldInput,
+  packWarningText,
+  shownCustomFields,
+} from "../../../components/pack";
 import { exportSavedToast } from "../../../components/exports";
 import { call, failureMessage } from "../../../lib/casp";
 import { useApp, useOp } from "../../../lib/store";
@@ -47,6 +56,7 @@ import {
   type OperatorMode,
 } from "./deal-form";
 import { fieldLabel, issueMessage, ledgerRuleIssues } from "./deal-issues";
+import { packDealCcy } from "./deal-ccy";
 import { dealPrefillFromOrder } from "./order-prefill";
 
 /**
@@ -133,17 +143,10 @@ export function DealForm({
       : newDealForm({
           tz,
           customerId: route.query.get("subject"),
-          valuationCcy: (() => {
-            const ccy = (pack?.quoteCcy ?? "USD").toUpperCase();
-            return (
-              ccy === "AMD" || ccy === "USD" || ccy === "GEL" || ccy === "EUR"
-                ? ccy
-                : "USD"
-            ) as "AMD" | "USD" | "GEL" | "EUR";
-          })(),
+          valuationCcy: packDealCcy(pack),
         });
     if (order && !src) {
-      const prefill = dealPrefillFromOrder(order.meta);
+      const prefill = dealPrefillFromOrder(order.meta, packDealCcy(pack));
       if (prefill) next = applyOrderPrefill(next, prefill, tz);
       next = {
         ...next,
@@ -254,8 +257,8 @@ export function DealForm({
     );
 
   const { calc } = model;
-  // Stablecoins whose CBA rate is missing for the booking date (posting
-  // needs one on AMD buys and sells); unknown until every lookup is in.
+  // Stablecoins whose reference rate is missing for the booking date (posting
+  // needs one on buys and sells in the pack's rate currencies); unknown until every lookup is in.
   const missingRates =
     refRates && stableAssets.every((a) => a in refRates)
       ? new Set(stableAssets.filter((a) => !refRates[a]?.entry))
@@ -278,6 +281,8 @@ export function DealForm({
   const valueAt = (path: string | null): string => {
     if (!path) return "";
     if (path === "customer") return f.customerId;
+    if (path.startsWith("extras."))
+      return JSON.stringify(extras[path.slice("extras.".length)] ?? null);
     if (path === "deal" || path.startsWith("deal.")) {
       let v: unknown = model.deal;
       for (const seg of path.split(".").slice(1))
@@ -300,7 +305,7 @@ export function DealForm({
       const issue = issues.find(
         (i) => i.field === path && (showAll || i.code === "VALIDATION"),
       );
-      if (issue) return issueMessage(issue, t, pack ?? undefined);
+      if (issue) return issueMessage(issue, t, pack, locale);
     }
     return null;
   };
@@ -323,6 +328,7 @@ export function DealForm({
     assets?.crypto.find(
       (a) => a.code.toUpperCase() === asset.trim().toUpperCase(),
     )?.networks ?? [...NETWORKS];
+  const rateQuoteCcys = pack ? packRateRequiredQuoteCcys(pack) : [];
   const refRateFor = (row: MovementForm): RefRateInfo => {
     const asset = row.asset.trim().toUpperCase();
     if (!stablecoins.includes(asset)) return null;
@@ -335,27 +341,17 @@ export function DealForm({
         date: found.entry.date,
         stale: found.stale,
       };
-    const requiredQuotes = (
-      pack?.rules?.referenceRate?.requiredForQuoteCcys ??
-      (pack?.rules?.referenceRate?.optional
-        ? []
-        : pack?.rules?.referenceRate?.quoteCcy
-          ? [pack.rules.referenceRate.quoteCcy]
-          : [])
-    ).map((c) => c.toUpperCase());
     return {
       kind: "missing",
       required:
-        requiredQuotes.includes(f.valuationCcy.toUpperCase()) &&
+        rateQuoteCcys.includes(f.valuationCcy.toUpperCase()) &&
         (f.type === "buy" || f.type === "sell"),
     };
   };
-  const txCustomFields = (pack?.customFields ?? []).filter(
-    (field) => field.entity === "tx",
-  );
+  const txCustomFields = shownCustomFields(pack?.customFields, "tx");
   const blockers: SummaryBlocker[] = issues.map((i) => ({
     path: i.field,
-    message: `${fieldLabel(i.field, t)}: ${issueMessage(i, t, pack ?? undefined)}`,
+    message: `${fieldLabel(i.field, t)}: ${issueMessage(i, t, pack, locale)}`,
   }));
 
   const jump = (path: string) => {
@@ -432,8 +428,11 @@ export function DealForm({
     setFailure(null);
     setErrorText(null);
     let row: TxListItem;
+    let warned: string | null;
     try {
-      row = await call("tx.post", { tx: payload() });
+      const posted = await call("tx.post", { tx: payload() });
+      row = posted;
+      warned = packWarningText(posted.packWarnings, pack, locale, t);
     } catch (err) {
       setBusy(false);
       // The id is fixed when the form opens, so a retry after a lost reply
@@ -448,6 +447,7 @@ export function DealForm({
       return;
     }
     done();
+    if (warned) toast.warning(warned);
     if (f!.signed) {
       try {
         await call("tx.signature.set", { txId: row.id, signed: true });
@@ -501,6 +501,8 @@ export function DealForm({
         changes,
         reason: reason.trim(),
       });
+      const warned = packWarningText(row.packWarnings, pack, locale, t);
+      if (warned) toast.warning(warned);
       done();
       navigate(`/transactions/${row.id}`);
     } catch (err) {
@@ -513,9 +515,10 @@ export function DealForm({
   const customInput = (field: (typeof txCustomFields)[number]) => (
     <CustomFieldInput
       key={field.key}
-      id={`deal-extras-${field.key}`}
+      id={fieldDomId(`extras.${field.key}`)}
       field={field}
       value={extras[field.key]}
+      error={errFor(`extras.${field.key}`)}
       onChange={(value) => {
         setDirty(true);
         setExtras({ ...extras, [field.key]: value });

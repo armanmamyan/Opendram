@@ -3,6 +3,7 @@ import { Input } from "../../../components/controls";
 import { Field } from "../../../components/bits";
 import { call } from "../../../lib/casp";
 import { useOp } from "../../../lib/store";
+import { useRefRateText } from "../../../lib/useRefRateText";
 import { useRouter } from "../../../lib/router";
 import { fmtDate, fmtMoney } from "../../../lib/format";
 import { isDecimalInput, type TxFormApi } from "./tx-form";
@@ -21,6 +22,7 @@ export function RatesBlock({
 }) {
   const { t } = useI18n();
   const { navigate } = useRouter();
+  const rateText = useRefRateText();
   const { f, set, errFor, locale } = api;
   const asset = f.asset.trim().toUpperCase();
   const quoteCcy = f.quoteCcy.trim().toUpperCase() || "USD";
@@ -44,7 +46,7 @@ export function RatesBlock({
   return (
     <div className="bg-muted/40 border-border col-span-full grid grid-cols-2 gap-3 rounded-md border p-3 @xl:grid-cols-4">
       <Field
-        label={t("tx.form.calcRate")}
+        label={rateText("tx.form.calcRate")}
         htmlFor="tf-calc-rate"
         className="col-span-2"
         error={calcError}
@@ -67,7 +69,7 @@ export function RatesBlock({
           >
             {calc}
             <span className="text-muted-foreground ml-1 text-xs font-normal">
-              {t("tx.form.perUnit", { asset })}
+              {rateText("tx.form.perUnit", { asset })}
             </span>
           </div>
         ) : (
@@ -76,7 +78,7 @@ export function RatesBlock({
             className="flex min-h-8 flex-wrap items-center gap-x-2 text-sm"
           >
             {lookup
-              ? t("tx.form.rateMissing", { date: fmtDate(date, locale) })
+              ? rateText("tx.form.rateMissing", { date: fmtDate(date, locale) })
               : t("common.loading")}
             {lookup ? (
               <button
@@ -96,7 +98,7 @@ export function RatesBlock({
           htmlFor="tf-tx-rate"
           className="col-span-2"
           error={errFor("txRateNum") ?? errFor("price")}
-          hint={t("tx.form.perUnit", { asset })}
+          hint={rateText("tx.form.perUnit", { asset })}
         >
           <Input
             id="tf-tx-rate"
@@ -112,7 +114,9 @@ export function RatesBlock({
       {editableTxRate ? (
         <dl className="col-span-full grid grid-cols-1 gap-3 text-xs @md:grid-cols-3">
           <div>
-            <dt className="text-muted-foreground">{t("tx.form.amdAtCalc")}</dt>
+            <dt className="text-muted-foreground">
+              {rateText("tx.form.amdAtCalc")}
+            </dt>
             <dd className="num text-sm">{money(atCalc)}</dd>
           </div>
           <div>

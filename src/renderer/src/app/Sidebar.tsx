@@ -18,6 +18,7 @@ import {
 import { cn } from "@apollo/ui";
 import { platform } from "../lib/casp";
 import { useApp } from "../lib/store";
+import { useRefRateText } from "../lib/useRefRateText";
 import { Link, useRouter } from "../lib/router";
 import { VaultSwitcher } from "./VaultSwitcher";
 import { UpdateNotice } from "../components/UpdateNotice";
@@ -36,6 +37,7 @@ export function Sidebar({ onSearch }: { onSearch: () => void }) {
   const { t } = useI18n();
   const { workspace, naming, auth, settings } = useApp();
   const { route } = useRouter();
+  const rateText = useRefRateText();
   const head = route.segments[0];
   const bindings = resolveShortcuts(settings?.shortcuts);
   const signedIn = auth?.state === "signedIn" || auth?.state === "offlineGrace";
@@ -88,7 +90,9 @@ export function Sidebar({ onSearch }: { onSearch: () => void }) {
                 ? naming[
                     key as "subjects" | "wallets" | "transactions" | "cases"
                   ]
-                : t(`nav.${key}`)}
+                : key === "rates"
+                  ? rateText("nav.rates")
+                  : t(`nav.${key}`)}
             </span>
           </Link>
         ))}

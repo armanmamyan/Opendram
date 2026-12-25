@@ -5,11 +5,12 @@ import {
   type DealIssue,
   type DealTotals,
 } from "@apollo/engine/deal";
-import type { PackResolved } from "@apollo/engine/schema";
+import type { Locale, PackResolved } from "@apollo/engine/schema";
 import {
   packRateRequiredQuoteCcys,
   packVatRateBpsDefault,
 } from "@apollo/engine/schema";
+import { refRateText } from "../../../lib/ref-rate";
 import { fmtDealMoney } from "./deal-format";
 
 /** Pay-in rails where the engine asks for the source of funds. */
@@ -88,18 +89,21 @@ export function ledgerRuleIssues(
 export function issueMessage(
   issue: DealIssue,
   t: Translate,
-  pack?: Pick<PackResolved, "rules">,
+  pack: Pick<PackResolved, "quoteCcy" | "rules"> | null,
+  locale: Locale,
 ): string {
   const f = issue.field;
   const cashDesk = pack?.rules?.economics?.cashDesk;
   if (issue.detail === "number") return t("deal.issue.number");
   if (issue.detail === "vat") return t("deal.issue.vat");
-  if (issue.detail === "cashAmd") return t("deal.issue.cashAmd");
+  if (issue.detail === "cashAmd")
+    return t("deal.issue.cashAmd", { ccy: cashDesk?.ccy ?? "AMD" });
   if (issue.detail === "cashCap")
     return t("deal.issue.cashCap", {
       cap: fmtDealMoney(cashDesk?.capMinor ?? 0, cashDesk?.ccy ?? "AMD"),
     });
-  if (issue.detail === "cbaRate") return t("deal.issue.cbaRate");
+  if (issue.detail === "cbaRate")
+    return refRateText("deal.issue.cbaRate", { t, pack, locale });
   if (f === "customer") return t("deal.issue.customer");
   if (/^deal\.(gives|receives|services)$/.test(f))
     return t("deal.issue.needRow");

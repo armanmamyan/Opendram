@@ -16,6 +16,7 @@ import { PageHeader } from "../../components/PageHeader";
 import {
   DOC_TYPES,
   KYC_LEVELS,
+  packFieldRequired,
   RISK_LEVELS,
   SUBJECT_KINDS,
   SUBJECT_STATUSES,
@@ -34,7 +35,13 @@ import {
 } from "@/components/ui/dialog";
 import { FileText, Link2, Paperclip, Plus, Trash2, Users } from "lucide-react";
 import { call, failureMessage, isElectron } from "../../lib/casp";
-import { applyCustomExtras, CustomFieldInput } from "../../components/pack";
+import {
+  applyCustomExtras,
+  CustomFieldInput,
+  customFieldRequired,
+  packWarningText,
+  shownCustomFields,
+} from "../../components/pack";
 import { useOp, useApp } from "../../lib/store";
 import { useRouter, useNavigationGuard } from "../../lib/router";
 import {
@@ -130,8 +137,9 @@ export function SubjectFormDialog({
   const defaultMethod = effectiveDefault(kycConfig);
   const canSumsub = sumsubActive(kycConfig);
   const visible = (key: string): boolean => pack?.fields[key]?.visible ?? true;
+  const kind = f.kind ?? "natural_person";
   const required = (key: string): boolean =>
-    pack?.fields[key]?.required ?? false;
+    pack ? packFieldRequired(pack, key, kind) : false;
   useEffect(() => {
     if (!open) {
       setDirty(false);
@@ -198,9 +206,10 @@ export function SubjectFormDialog({
   const errFor = (field: string) =>
     failure?.field === field ? failureMessage(failure, locale) : null;
   const person = f.kind !== "legal_entity";
-  const subjectCustomFields = (pack?.customFields ?? []).filter(
-    (cf) => cf.entity === "subject",
-  );
+  const subjectCustomFields = shownCustomFields(pack?.customFields, "subject", {
+    kind,
+    stored: storedExtras,
+  });
 
   async function submit(kycMethod: KycMethod = method) {
     setFailure(null);
@@ -223,6 +232,8 @@ export function SubjectFormDialog({
         subject: payload,
         expectedRevision: f.rev,
       });
+      const warned = packWarningText(rec.packWarnings, pack, locale, t);
+      if (warned) toast.warning(warned);
       // KYC follows the saved user (spec §3.4–3.6). The user is kept even if
       // this half fails; the user page then offers Retry Sumsub or Manual.
       let kyc: NewUserKycResult | undefined;
@@ -303,6 +314,12 @@ export function SubjectFormDialog({
             e.preventDefault();
             startTransition(() => submit());
           }}
+          // The browser cannot focus an empty required field inside a closed
+          // section and would refuse the save without saying why.
+          onInvalidCapture={(e) => {
+            const section = (e.target as HTMLElement).closest("details");
+            if (section) section.open = true;
+          }}
         >
           {dirty && existing && existing.rev !== f.rev ? (
             <ErrorBanner message={t("workspace.recordConflict")} />
@@ -339,8 +356,12 @@ export function SubjectFormDialog({
             })}
             {person ? (
               <>
-                {txt("firstName", t("subjects.form.firstName"))}
-                {txt("lastName", t("subjects.form.lastName"))}
+                {txt("firstName", t("subjects.form.firstName"), {
+                  required: required("subject.firstName"),
+                })}
+                {txt("lastName", t("subjects.form.lastName"), {
+                  required: required("subject.lastName"),
+                })}
                 {visible("subject.patronymic")
                   ? txt("patronymic", t("subjects.form.patronymic"), {
                       required: required("subject.patronymic"),
@@ -448,6 +469,8 @@ export function SubjectFormDialog({
                   id={`sf-extras-${cf.key}`}
                   field={cf}
                   value={extras[cf.key]}
+                  required={customFieldRequired(cf, kind)}
+                  error={errFor(`extras.${cf.key}`)}
                   onChange={(value) => {
                     setDirty(true);
                     setExtras({ ...extras, [cf.key]: value });
