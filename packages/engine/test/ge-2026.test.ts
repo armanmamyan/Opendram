@@ -79,8 +79,9 @@ test("GE-2026 ships NBG rules, GEL defaults, retention and travel-rule fields", 
       assert.equal(pack.quoteCcy, "GEL");
       assert.equal(pack.locale, "en");
       assert.equal(pack.defaults["subject.residency"], "GE");
-      assert.equal(pack.defaults["subject.nationality"], "GE");
-      assert.equal(pack.defaults["subject.docCountry"], "GE");
+      // Identity data is never prefilled: the operator reads it off the document.
+      assert.equal(pack.defaults["subject.nationality"], "unknown");
+      assert.equal(pack.defaults["subject.docCountry"], "unknown");
 
       assert.equal(pack.fields["subject.dob"]?.required, true);
       assert.equal(pack.fields["subject.docType"]?.required, true);
@@ -90,6 +91,25 @@ test("GE-2026 ships NBG rules, GEL defaults, retention and travel-rule fields", 
       assert.equal(pack.fields["subject.nationality"]?.required, true);
       assert.equal(pack.fields["subject.legalName"]?.required, true);
       assert.equal(pack.fields["subject.registrationNumber"]?.required, true);
+      for (const key of [
+        "dob",
+        "docType",
+        "docNumber",
+        "docCountry",
+        "nationality",
+      ])
+        assert.deepEqual(
+          pack.fields[`subject.${key}`]?.kinds,
+          ["natural_person"],
+          key,
+        );
+      for (const key of ["legalName", "registrationNumber"])
+        assert.deepEqual(
+          pack.fields[`subject.${key}`]?.kinds,
+          ["legal_entity"],
+          key,
+        );
+      assert.equal(pack.fields["subject.address"]?.kinds, undefined);
 
       assert.equal(pack.rules?.regulator?.code, "NBG");
       assert.equal(packReferenceRateSource(pack), "nbg_manual");
@@ -100,7 +120,20 @@ test("GE-2026 ships NBG rules, GEL defaults, retention and travel-rule fields", 
       assert.deepEqual(pack.rules?.economics?.valuationCcys, ["GEL", "USD"]);
       assert.equal(pack.rules?.travelRule?.enabled, true);
       assert.equal(pack.rules?.travelRule?.enforcement, "warn");
-      assert.ok(pack.rules?.travelRule?.fields?.includes("originatorName"));
+      assert.deepEqual(pack.rules?.travelRule?.fields, [
+        "originatorName",
+        "originatorLedgerAddress",
+        "originatorAddressOrId",
+        "beneficiaryName",
+        "beneficiaryLedgerAddress",
+        "beneficiaryVasp",
+        "selfHostedAddress",
+      ]);
+      assert.deepEqual(pack.rules?.travelRule?.selfHostedCheckThresholds, [
+        { amount: 1000, ccy: "EUR" },
+        { amount: 1000, ccy: "USD" },
+        { amount: 3000, ccy: "GEL" },
+      ]);
       assert.deepEqual(pack.rules?.cdd?.occasionalTxThresholds, [
         {
           amount: 1000,
@@ -131,16 +164,20 @@ test("GE-2026 ships NBG rules, GEL defaults, retention and travel-rule fields", 
         "originatorAddressOrId",
         "beneficiaryName",
         "beneficiaryVasp",
-        "counterpartyAddressType",
-        "selfHostedOwnershipVerified",
+        "originatorLedgerAddress",
+        "beneficiaryLedgerAddress",
+        "uniqueTransactionId",
+        "selfHostedAddress",
+        "selfHostedOwnershipAssessed",
         "originatorLei",
         "beneficiaryLei",
       ];
       for (const key of travelKeys) {
-        assert.ok(
-          pack.customFields.some((f) => f.entity === "tx" && f.key === key),
-          `missing tx custom field ${key}`,
+        const cf = pack.customFields.find(
+          (f) => f.entity === "tx" && f.key === key,
         );
+        assert.ok(cf, `missing tx custom field ${key}`);
+        assert.ok(cf.label.en && cf.label.hy && cf.label.ru, `${key} labels`);
       }
       for (const key of [
         "beneficialOwner",
@@ -154,6 +191,10 @@ test("GE-2026 ships NBG rules, GEL defaults, retention and travel-rule fields", 
         assert.ok(cf, `missing subject custom field ${key}`);
         assert.equal(cf.warnIfMissing, true);
       }
+      const kindsOf = (key: string) =>
+        pack.customFields.find((f) => f.key === key)?.kinds;
+      assert.deepEqual(kindsOf("placeOfBirth"), ["natural_person"]);
+      assert.deepEqual(kindsOf("beneficialOwner"), ["legal_entity"]);
     },
     { packId: "GE-2026" },
   );
@@ -171,6 +212,25 @@ test("GE-2026 required subject fields block incomplete natural persons; legal en
         }),
         "REQUIRED",
       );
+
+      // Nationality and document country must be entered, not assumed.
+      for (const field of ["nationality", "docCountry"]) {
+        const res = await engine.invoke("subject.upsert", {
+          subject: {
+            kind: "natural_person",
+            displayName: "Assumed Country",
+            dob: "1988-01-01",
+            docType: "id_card",
+            docNumber: "01001012345",
+            docCountry: "GE",
+            nationality: "GE",
+            address: "Tbilisi",
+            [field]: undefined,
+          },
+        });
+        expectFail(res, "REQUIRED");
+        assert.equal(!res.ok && res.field, field);
+      }
 
       const person = unwrap(
         await engine.invoke("subject.upsert", {
@@ -194,11 +254,6 @@ test("GE-2026 required subject fields block incomplete natural persons; legal en
           subject: {
             kind: "legal_entity",
             displayName: "Shell LLC",
-            dob: "2015-01-01",
-            docType: "registration",
-            docNumber: "404400000",
-            docCountry: "GE",
-            nationality: "GE",
             address: "Tbilisi",
           },
         }),
@@ -212,11 +267,6 @@ test("GE-2026 required subject fields block incomplete natural persons; legal en
             displayName: "Open Dram GE LLC",
             legalName: "Open Dram GE LLC",
             registrationNumber: "404412345",
-            dob: "2015-01-01",
-            docType: "registration",
-            docNumber: "404412345",
-            docCountry: "GE",
-            nationality: "GE",
             address: "Tbilisi",
           },
         }),
@@ -262,10 +312,28 @@ test("GE-2026 soft warnings: travel rule and occasional-tx thresholds never bloc
       const gelWarn = collectPackWarnings(vault, "tx", {
         ...sparse,
         quoteCcy: "GEL",
-        notionalQuote: "3000",
+        notionalQuote: "3000.01",
         extras: {},
       });
-      assert.ok(gelWarn.some((w) => w.id === "occasionalTx:GEL"));
+      const gel = gelWarn.find((w) => w.id === "occasionalTx:GEL");
+      assert.ok(gel, "3000.01 GEL exceeds the threshold");
+      assert.match(gel.message, /above 3000 GEL/);
+      assert.match(gel.message, /Art\. 11\(1\)\(b\)/);
+
+      // The law says "exceeds": exactly the threshold does not warn.
+      for (const amount of [
+        { notionalQuote: "3000" },
+        { notionalQuote: null, qty: "30000", price: "0.1" },
+      ])
+        assert.equal(
+          collectPackWarnings(vault, "tx", {
+            ...sparse,
+            quoteCcy: "GEL",
+            extras: {},
+            ...amount,
+          }).some((w) => w.id === "occasionalTx:GEL"),
+          false,
+        );
 
       const below = collectPackWarnings(vault, "tx", {
         ...sparse,
@@ -294,6 +362,43 @@ test("GE-2026 soft warnings: travel rule and occasional-tx thresholds never bloc
       );
       assert.equal(posted.status, "posted");
       assert.equal(posted.quoteCcy, "USD");
+    },
+    { packId: "GE-2026" },
+  );
+});
+
+test("GE-2026 self-hosted ownership check applies strictly above each threshold", async () => {
+  await withVault(
+    async ({ engine }) => {
+      const vault = engine.current!;
+      const check = (
+        quoteCcy: string,
+        notionalQuote: string,
+        extras: Record<string, unknown> = { selfHostedAddress: true },
+      ) =>
+        collectPackWarnings(
+          vault,
+          "tx",
+          txInput({ quoteCcy, notionalQuote, extras }),
+        ).find((w) => w.id === "travelRule:selfHostedOwnershipAssessed");
+      for (const [ccy, at, over] of [
+        ["EUR", "1000", "1000.01"],
+        ["USD", "1000", "1000.01"],
+        ["GEL", "3000", "3000.01"],
+      ] as const) {
+        assert.equal(check(ccy, at), undefined, `${at} ${ccy}`);
+        const hit = check(ccy, over);
+        assert.ok(hit, `${over} ${ccy}`);
+        assert.doesNotMatch(hit.message, /TFR|14\(5\)|\bEU\b/);
+        assert.equal(
+          check(ccy, over, {
+            selfHostedAddress: true,
+            selfHostedOwnershipAssessed: true,
+          }),
+          undefined,
+        );
+        assert.equal(check(ccy, over, { selfHostedAddress: false }), undefined);
+      }
     },
     { packId: "GE-2026" },
   );
@@ -411,7 +516,7 @@ test("GE-2026 neutral exports: ledger-export.json, rate_num, XLSX custom columns
             extras: {
               originatorName: "Nino Beridze",
               beneficiaryName: "Counterparty",
-              counterpartyAddressType: "vasp",
+              selfHostedAddress: false,
               beneficiaryVasp: "Example VASP GE",
             },
           }),
@@ -447,6 +552,51 @@ test("GE-2026 neutral exports: ledger-export.json, rate_num, XLSX custom columns
 
       const pdf = unwrap(await engine.invoke("export.pdf", { scope: {} }));
       assert.ok(pdf.path.endsWith(".pdf"));
+    },
+    { packId: "GE-2026" },
+  );
+});
+
+test("GE-2026 travel-rule checks skip rows that move no crypto; orders default to GEL", async () => {
+  await withVault(
+    async ({ engine }) => {
+      const travel = (over: Record<string, unknown>) =>
+        collectPackWarnings(
+          engine.current!,
+          "tx",
+          txInput({
+            quoteCcy: "EUR",
+            notionalQuote: "5000",
+            extras: { selfHostedAddress: true },
+            ...over,
+          }),
+        ).filter((w) => w.id.startsWith("travelRule:")).length;
+      assert.ok(travel({}) > 0);
+      assert.ok(travel({ direction: "transfer_out", kind: "transfer" }) > 0);
+      for (const direction of ["fee", "adjustment", "consultancy"])
+        assert.equal(travel({ direction }), 0, direction);
+      assert.equal(travel({ kind: "internal" }), 0, "internal");
+
+      const company = unwrap(
+        await engine.invoke("subject.upsert", {
+          subject: {
+            kind: "legal_entity",
+            displayName: "Order LLC",
+            legalName: "Order LLC",
+            registrationNumber: "1",
+            address: "Main street 1",
+          },
+        }),
+      );
+      const order = unwrap(
+        await engine.invoke("order.create", {
+          subjectId: company.meta.id,
+          side: "buy",
+          asset: "BTC",
+          qty: "1",
+        }),
+      );
+      assert.equal(order.meta.quoteCcy, "GEL");
     },
     { packId: "GE-2026" },
   );

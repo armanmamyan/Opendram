@@ -5,19 +5,50 @@ jurisdiction: GE
 locale: en
 timezone: Asia/Tbilisi
 quoteCcy: GEL
+# Nationality and document country are identity data: never prefilled.
 defaults:
   subject.residency: GE
-  subject.nationality: GE
-  subject.docCountry: GE
 fields:
-  subject.dob: { visible: true, required: true, section: identity }
-  subject.docType: { visible: true, required: true, section: identity }
-  subject.docNumber: { visible: true, required: true, section: identity }
-  subject.docCountry: { visible: true, required: true, section: identity }
+  subject.dob:
+    {
+      visible: true,
+      required: true,
+      section: identity,
+      kinds: [natural_person],
+    }
+  subject.docType:
+    {
+      visible: true,
+      required: true,
+      section: identity,
+      kinds: [natural_person],
+    }
+  subject.docNumber:
+    {
+      visible: true,
+      required: true,
+      section: identity,
+      kinds: [natural_person],
+    }
+  subject.docCountry:
+    {
+      visible: true,
+      required: true,
+      section: identity,
+      kinds: [natural_person],
+    }
   subject.address: { visible: true, required: true, section: identity }
-  subject.nationality: { visible: true, required: true, section: identity }
-  subject.legalName: { visible: true, required: true, section: identity }
-  subject.registrationNumber: { visible: true, required: true, section: identity }
+  subject.nationality:
+    {
+      visible: true,
+      required: true,
+      section: identity,
+      kinds: [natural_person],
+    }
+  subject.legalName:
+    { visible: true, required: true, section: identity, kinds: [legal_entity] }
+  subject.registrationNumber:
+    { visible: true, required: true, section: identity, kinds: [legal_entity] }
   subject.residency: { visible: true, required: true, section: kyc }
   tx.direction: { visible: true, required: true, section: deal }
   tx.asset: { visible: true, required: true, section: deal }
@@ -40,20 +71,28 @@ rules:
   economics:
     vatRateBpsDefault: 0
     valuationCcys: [GEL, USD]
+  # NBG regulation 253/04 as amended by Order 386/04, Art. 9. LEIs and the
+  # unique transaction code are conditional, so they are recorded as custom
+  # fields but never warned about.
   travelRule:
     enabled: true
     enforcement: warn
     fields:
       [
         originatorName,
+        originatorLedgerAddress,
         originatorAddressOrId,
         beneficiaryName,
+        beneficiaryLedgerAddress,
         beneficiaryVasp,
-        counterpartyAddressType,
-        selfHostedOwnershipVerified,
-        originatorLei,
-        beneficiaryLei,
+        selfHostedAddress,
       ]
+    # Art. 9(6): applies when the value exceeds the amount.
+    selfHostedCheckThresholds:
+      - { amount: 1000, ccy: EUR }
+      - { amount: 1000, ccy: USD }
+      - { amount: 3000, ccy: GEL }
+  # AML law Art. 11(1)(b): a one-time transaction that exceeds the amount.
   cdd:
     occasionalTxThresholds:
       - { amount: 1000, ccy: USD, label: "Georgia AML/CFT Art. 11(1)(b) USD" }
@@ -62,6 +101,7 @@ rules:
   retention:
     years: 5
     extendableToYears: 10
+  rejectUnknownCountry: true
   riskFormIds: [ge-cdd-high-risk]
   exports:
     profile: generic
@@ -114,22 +154,13 @@ exports:
         hash,
       ]
     wallets:
-      [
-        id,
-        localNo,
-        label,
-        chain,
-        network,
-        address,
-        addressType,
-        status,
-        risk,
-      ]
+      [id, localNo, label, chain, network, address, addressType, status, risk]
 customFields:
   - key: beneficialOwner
     entity: subject
     type: string
     warnIfMissing: true
+    kinds: [legal_entity]
     label:
       en: Beneficial owner
       hy: Իրական շահառու
@@ -138,6 +169,7 @@ customFields:
     entity: subject
     type: string
     warnIfMissing: true
+    kinds: [natural_person]
     label:
       en: Place of birth
       hy: Ծննդավայր
@@ -165,13 +197,20 @@ customFields:
       en: Originator name
       hy: Ուղարկողի անուն
       ru: Имя отправителя
+  - key: originatorLedgerAddress
+    entity: tx
+    type: string
+    label:
+      en: Originator ledger address / account
+      hy: Ուղարկողի հաշվի / դրամապանակի հասցե
+      ru: Адрес / счёт отправителя
   - key: originatorAddressOrId
     entity: tx
     type: string
     label:
-      en: Originator address or ID
-      hy: Ուղարկողի հասցե կամ ID
-      ru: Адрес или ID отправителя
+      en: "Originator address, document and customer ID, or date and place of birth"
+      hy: "Ուղարկողի հասցե, փաստաթուղթ և հաճախորդի ID, կամ ծննդյան ամսաթիվ և վայր"
+      ru: "Адрес, документ и ID клиента отправителя либо дата и место рождения"
   - key: beneficiaryName
     entity: tx
     type: string
@@ -179,6 +218,13 @@ customFields:
       en: Beneficiary name
       hy: Ստացողի անուն
       ru: Имя получателя
+  - key: beneficiaryLedgerAddress
+    entity: tx
+    type: string
+    label:
+      en: Beneficiary ledger address / account
+      hy: Ստացողի հաշվի / դրամապանակի հասցե
+      ru: Адрес / счёт получателя
   - key: beneficiaryVasp
     entity: tx
     type: string
@@ -186,21 +232,20 @@ customFields:
       en: Beneficiary provider (VASP)
       hy: Ստացողի մատակարար (VASP)
       ru: Провайдер получателя (VASP)
-  - key: counterpartyAddressType
-    entity: tx
-    type: enum
-    options: [vasp, self_hosted, unknown]
-    label:
-      en: Counterparty address type
-      hy: Կողմի հասցեի տեսակ
-      ru: Тип адреса контрагента
-  - key: selfHostedOwnershipVerified
+  - key: selfHostedAddress
     entity: tx
     type: boolean
     label:
-      en: Self-hosted ownership verified
-      hy: Ինքնասպասարկվող սեփականությունը հաստատված է
-      ru: Владение self-hosted подтверждено
+      en: Self-hosted address
+      hy: Ինքնակառավարվող հասցե
+      ru: Самостоятельный адрес
+  - key: selfHostedOwnershipAssessed
+    entity: tx
+    type: boolean
+    label:
+      en: Self-hosted ownership assessed
+      hy: Ինքնակառավարվող հասցեի սեփականությունը գնահատված է
+      ru: Право собственности на самостоятельный адрес оценено
   - key: originatorLei
     entity: tx
     type: string
@@ -215,3 +260,10 @@ customFields:
       en: Beneficiary LEI
       hy: Ստացողի LEI
       ru: LEI получателя
+  - key: uniqueTransactionId
+    entity: tx
+    type: string
+    label:
+      en: Unique transaction identifier
+      hy: Գործարքի եզակի նույնացուցիչ
+      ru: Уникальный идентификатор транзакции
