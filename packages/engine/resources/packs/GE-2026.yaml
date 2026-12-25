@@ -1,3 +1,9 @@
+# PENDING REVIEW: the AML law (No 5226) was amended by Law No 1976 of
+# 10 December 2026 (published 14 December 2026). Matsne had not released the
+# consolidated text when this pack was checked on 25 December 2026, so the
+# rules below follow the 1 April 2026 consolidation. Recheck the thresholds,
+# customer data and retention once the new text is available:
+# https://matsne.gov.ge/en/document/view/4690334?publication=15
 id: GE-2026
 version: "1"
 name: Georgia NBG VASP pack
