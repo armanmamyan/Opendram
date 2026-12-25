@@ -14,6 +14,7 @@ import { collectPackWarnings } from "../src/vault/pack-apply.ts";
 import { MICA_RTS_DISCLAIMER } from "../src/exports/mica-rts.ts";
 import {
   approveKyc,
+  expectFail,
   recordRate,
   txInput,
   unwrap,
@@ -105,11 +106,25 @@ test("EU-MICA-2026 pack loads with EUR defaults, retention and mica_rts export",
       });
       assert.equal(pack.rules?.travelRule?.enabled, true);
       assert.equal(pack.rules?.travelRule?.enforcement, "warn");
-      assert.deepEqual(pack.rules?.travelRule?.selfHostedCheckThreshold, {
-        amount: 1000,
-        ccy: "EUR",
-      });
-      assert.ok(pack.customFields.some((f) => f.key === "lei" && f.required));
+      assert.deepEqual(pack.rules?.travelRule?.selfHostedCheckThresholds, [
+        { amount: 1000, ccy: "EUR" },
+      ]);
+      // Recordable, but neither is always due, so their absence never warns.
+      for (const key of [
+        "originatorLei",
+        "beneficiaryLei",
+        "uniqueTransactionId",
+      ]) {
+        assert.equal(pack.rules?.travelRule?.fields?.includes(key), false, key);
+        assert.ok(
+          pack.customFields.some((f) => f.key === key),
+          key,
+        );
+      }
+      const lei = pack.customFields.find((f) => f.key === "lei");
+      assert.equal(lei?.required, undefined);
+      assert.equal(lei?.warnIfMissing, true);
+      assert.deepEqual(lei?.kinds, ["legal_entity"]);
       assert.ok(pack.customFields.some((f) => f.key === "micaClientId"));
       assert.ok(pack.customFields.some((f) => f.key === "originatorName"));
       assert.deepEqual(pack.rules?.riskFormIds, ["eu-cdd-high-risk"]);
@@ -128,7 +143,7 @@ test("EU-MICA-2026 pack loads with EUR defaults, retention and mica_rts export",
   );
 });
 
-test("EU-MICA-2026 required subject fields and legal-entity LEI", async () => {
+test("EU-MICA-2026 required subject fields and soft legal-entity LEI", async () => {
   await withVault(
     async ({ engine }) => {
       const missing = await engine.invoke("subject.upsert", {
@@ -158,22 +173,47 @@ test("EU-MICA-2026 required subject fields and legal-entity LEI", async () => {
       );
       assert.equal(person.meta.firstName, "Complete");
 
-      const entityMissingLei = await engine.invoke("subject.upsert", {
+      // The "unknown" default is not a nationality.
+      const noNationality = await engine.invoke("subject.upsert", {
         subject: {
-          kind: "legal_entity",
-          displayName: "No LEI GmbH",
-          legalName: "No LEI GmbH",
-          registrationNumber: "HRB1",
-          nationality: "DE",
-          address: "Berlin",
-          docNumber: "DE1",
+          kind: "natural_person",
+          displayName: "No Nationality",
+          firstName: "No",
+          lastName: "Nationality",
+          dob: "1990-01-01",
+          address: "Paris",
+          docNumber: "FR998",
         },
       });
-      assert.equal(entityMissingLei.ok, false);
-      if (!entityMissingLei.ok) {
-        assert.equal(entityMissingLei.code, "REQUIRED");
-        assert.equal(entityMissingLei.field, "extras.lei");
-      }
+      expectFail(noNationality, "REQUIRED");
+      assert.equal(!noNationality.ok && noNationality.field, "nationality");
+
+      // No LEI, no personal identity data: a company still saves, with a warning.
+      const noLei = unwrap(
+        await engine.invoke("subject.upsert", {
+          subject: {
+            kind: "legal_entity",
+            displayName: "No LEI GmbH",
+            legalName: "No LEI GmbH",
+            registrationNumber: "HRB1",
+            address: "Berlin",
+          },
+        }),
+      );
+      const leiWarned = (fields: Record<string, unknown>) =>
+        collectPackWarnings(engine.current!, "subject", fields).some(
+          (w) => w.id === "warnIfMissing:lei",
+        );
+      assert.equal(leiWarned(noLei.meta), true);
+      assert.equal(leiWarned(person.meta), false);
+      assert.ok(
+        noLei.packWarnings?.some((w) => w.field === "extras.lei"),
+        "the operator is told about the missing LEI",
+      );
+      const stored = unwrap(
+        await engine.invoke("subject.get", { id: noLei.meta.id }),
+      );
+      assert.equal("packWarnings" in stored, false);
 
       const entity = unwrap(
         await engine.invoke("subject.upsert", {
@@ -233,7 +273,22 @@ test("EU-MICA-2026 TFR soft warnings never block posting; self-hosted > EUR 1000
         }),
       );
       assert.equal(posted.status, "posted");
+      assert.ok(
+        posted.packWarnings?.some((w) => w.id === "travelRule:originatorName"),
+        "post returns the warnings",
+      );
       assert.equal(posted.quoteCcy, "EUR");
+
+      const exact = collectPackWarnings(vault, "tx", {
+        ...sparse,
+        price: "1000",
+        notionalQuote: "1000.00",
+      });
+      assert.equal(
+        exact.some((w) => w.id === "travelRule:selfHostedOwnershipAssessed"),
+        false,
+        "exactly EUR 1000 is not above the threshold",
+      );
 
       const below = collectPackWarnings(
         vault,
@@ -352,7 +407,7 @@ test("EU-MICA-2026 mica_rts XLSX has Table 2/3/4 sheets and UTC ISO timestamps",
             price: "42850.00",
             qty: "0.015",
             onChain: true,
-            txRef: "0xabcdef0123456789",
+            txRef: `0x${"ab".repeat(32)}`,
             bookedAt: "2026-09-02T13:50:00+04:00",
           }),
         }),
@@ -380,7 +435,7 @@ test("EU-MICA-2026 mica_rts XLSX has Table 2/3/4 sheets and UTC ISO timestamps",
       const txHeaders = txSheet.getRow(1).values as (string | undefined)[];
       for (const name of [
         "transactionStatus",
-        "recordNumber",
+        "transactionRecordNumber",
         "tradingDateTime",
         "cryptoAssetIdentificationCode",
         "priceCurrency",
@@ -392,16 +447,16 @@ test("EU-MICA-2026 mica_rts XLSX has Table 2/3/4 sheets and UTC ISO timestamps",
       const trading = String(txSheet.getRow(2).getCell(tradingIdx).value);
       assert.match(
         trading,
-        /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/,
-        "Table 3 tradingDateTime is UTC ISO 8601",
+        /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/,
+        "Table 3 tradingDateTime is UTC with six fractional digits",
       );
 
       const onChain = wb.getWorksheet("On-chain")!;
       const onHeaders = onChain.getRow(1).values as (string | undefined)[];
       for (const name of [
         "transactionHash",
-        "From",
-        "To",
+        "from",
+        "to",
         "timestamp",
         "networkFee",
         "currency",
@@ -409,21 +464,20 @@ test("EU-MICA-2026 mica_rts XLSX has Table 2/3/4 sheets and UTC ISO timestamps",
         assert.ok(onHeaders.includes(name), `Table 4 column ${name} missing`);
       }
       const tsIdx = onHeaders.findIndex((h) => h === "timestamp");
-      const ts = String(onChain.getRow(2).getCell(tsIdx).value);
-      assert.match(
-        ts,
-        /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/,
-        "Table 4 timestamp is UTC ISO 8601",
+      assert.equal(
+        onChain.getRow(2).getCell(tsIdx).value || "",
+        "",
+        "block creation time is not held, so it stays blank",
       );
       const hashIdx = onHeaders.findIndex((h) => h === "transactionHash");
       assert.equal(
         onChain.getRow(2).getCell(hashIdx).value,
-        "0xabcdef0123456789",
+        `0x${"ab".repeat(32)}`,
       );
 
       const orders = wb.getWorksheet("Orders")!;
       const orderHeaders = orders.getRow(1).values as (string | undefined)[];
-      assert.ok(orderHeaders.includes("tradingDateTime"));
+      assert.ok(orderHeaders.includes("dateAndTime"));
       assert.ok(orderHeaders.includes("buySellIndicator"));
       assert.ok(orderHeaders.includes("cryptoAssetIdentificationCode"));
 
@@ -439,6 +493,51 @@ test("EU-MICA-2026 mica_rts XLSX has Table 2/3/4 sheets and UTC ISO timestamps",
 
       const pdf = unwrap(await engine.invoke("export.pdf", { scope: {} }));
       assert.ok(pdf.path.endsWith(".pdf"));
+    },
+    { packId: "EU-MICA-2026" },
+  );
+});
+
+test("EU-MICA-2026 travel-rule checks skip rows that move no crypto; orders default to EUR", async () => {
+  await withVault(
+    async ({ engine }) => {
+      const travel = (over: Record<string, unknown>) =>
+        collectPackWarnings(
+          engine.current!,
+          "tx",
+          txInput({
+            quoteCcy: "EUR",
+            notionalQuote: "5000",
+            extras: { selfHostedAddress: true },
+            ...over,
+          }),
+        ).filter((w) => w.id.startsWith("travelRule:")).length;
+      assert.ok(travel({}) > 0);
+      assert.ok(travel({ direction: "transfer_out", kind: "transfer" }) > 0);
+      for (const direction of ["fee", "adjustment", "consultancy"])
+        assert.equal(travel({ direction }), 0, direction);
+      assert.equal(travel({ kind: "internal" }), 0, "internal");
+
+      const company = unwrap(
+        await engine.invoke("subject.upsert", {
+          subject: {
+            kind: "legal_entity",
+            displayName: "Order LLC",
+            legalName: "Order LLC",
+            registrationNumber: "1",
+            address: "Main street 1",
+          },
+        }),
+      );
+      const order = unwrap(
+        await engine.invoke("order.create", {
+          subjectId: company.meta.id,
+          side: "buy",
+          asset: "BTC",
+          qty: "1",
+        }),
+      );
+      assert.equal(order.meta.quoteCcy, "EUR");
     },
     { packId: "EU-MICA-2026" },
   );

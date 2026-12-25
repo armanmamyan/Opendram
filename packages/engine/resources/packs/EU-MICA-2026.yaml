@@ -10,14 +10,46 @@ defaults:
   subject.nationality: unknown
   subject.docCountry: unknown
 fields:
-  subject.firstName: { visible: true, required: true, section: identity }
-  subject.lastName: { visible: true, required: true, section: identity }
-  subject.dob: { visible: true, required: true, section: identity }
-  subject.nationality: { visible: true, required: true, section: identity }
+  subject.firstName:
+    {
+      visible: true,
+      required: true,
+      section: identity,
+      kinds: [natural_person],
+    }
+  subject.lastName:
+    {
+      visible: true,
+      required: true,
+      section: identity,
+      kinds: [natural_person],
+    }
+  subject.dob:
+    {
+      visible: true,
+      required: true,
+      section: identity,
+      kinds: [natural_person],
+    }
+  subject.nationality:
+    {
+      visible: true,
+      required: true,
+      section: identity,
+      kinds: [natural_person],
+    }
   subject.address: { visible: true, required: true, section: identity }
-  subject.docNumber: { visible: true, required: true, section: identity }
-  subject.legalName: { visible: true, required: true, section: identity }
-  subject.registrationNumber: { visible: true, required: true, section: identity }
+  subject.docNumber:
+    {
+      visible: true,
+      required: true,
+      section: identity,
+      kinds: [natural_person],
+    }
+  subject.legalName:
+    { visible: true, required: true, section: identity, kinds: [legal_entity] }
+  subject.registrationNumber:
+    { visible: true, required: true, section: identity, kinds: [legal_entity] }
   tx.direction: { visible: true, required: true, section: deal }
   tx.asset: { visible: true, required: true, section: deal }
   tx.qty: { visible: true, required: true, section: deal }
@@ -40,6 +72,10 @@ rules:
   economics:
     vatRateBpsDefault: 0
     valuationCcys: [EUR, USD]
+  # Regulation (EU) 2023/1113 Art. 14. LEIs (Art. 14(1)-(2)) and the unique
+  # transaction identifier (Art. 14(3), only for transfers neither on DLT nor
+  # to/from an account) are conditional, so they are recorded as custom fields
+  # but never warned about.
   travelRule:
     enabled: true
     enforcement: warn
@@ -50,19 +86,19 @@ rules:
         originatorAddress,
         originatorCountry,
         originatorDocOrBirth,
-        originatorLei,
         beneficiaryName,
         beneficiaryLedgerAddress,
         beneficiaryProvider,
-        beneficiaryLei,
         selfHostedAddress,
         originatorVerified,
-        uniqueTransactionId,
       ]
-    selfHostedCheckThreshold: { amount: 1000, ccy: EUR }
+    # Art. 14(5): applies strictly above the amount.
+    selfHostedCheckThresholds:
+      - { amount: 1000, ccy: EUR }
   retention:
     years: 5
     extendableToYears: 7
+  rejectUnknownCountry: true
   riskFormIds: [eu-cdd-high-risk]
   exports:
     profile: mica_rts
@@ -120,22 +156,14 @@ exports:
         hash,
       ]
     wallets:
-      [
-        id,
-        localNo,
-        label,
-        chain,
-        network,
-        address,
-        addressType,
-        status,
-        risk,
-      ]
+      [id, localNo, label, chain, network, address, addressType, status, risk]
 customFields:
+  # Not required: Delegated Regulation (EU) 2025/1140 Art. 14(3) allows another
+  # qualifying identifier when a legal entity has no LEI.
   - key: lei
     entity: subject
     type: string
-    required: true
+    warnIfMissing: true
     kinds: [legal_entity]
     label:
       en: LEI
@@ -182,9 +210,9 @@ customFields:
     entity: tx
     type: string
     label:
-      en: Originator document number or date/place of birth
-      hy: Ուղարկողի փաստաթուղթ կամ ծննդյան տվյալներ
-      ru: Документ или дата/место рождения отправителя
+      en: "Originator document number and customer ID, or date and place of birth"
+      hy: "Ուղարկողի փաստաթղթի համար և հաճախորդի ID, կամ ծննդյան ամսաթիվ և վայր"
+      ru: "Номер документа и ID клиента отправителя либо дата и место рождения"
   - key: originatorLei
     entity: tx
     type: string
