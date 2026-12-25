@@ -33,12 +33,13 @@ import {
 } from "../../components/bits";
 import { enumLabel } from "../../i18n";
 import { call, failureMessage } from "../../lib/casp";
-import { useOp } from "../../lib/store";
+import { useApp, useOp } from "../../lib/store";
 import { OrderRowsEditor } from "./OrderRowsEditor";
 import { OrderServicesEditor } from "./OrderServicesEditor";
 import {
   emptyRow,
   emptyService,
+  orderQuoteCcy,
   sideLabel,
   toRowInput,
   toServiceInput,
@@ -64,6 +65,7 @@ export function OrderFormDialog({
 }) {
   const { t } = useI18n();
   const locale = useLocale();
+  const { pack } = useApp();
   const [busy, startTransition] = useTransition();
   const [dirty, setDirty] = useState(false);
   const [failure, setFailure] = useState<EngineFailure | null>(null);
@@ -73,7 +75,8 @@ export function OrderFormDialog({
     asset: "USDT",
     network: "tron",
     qty: "",
-    quoteCcy: "AMD",
+    /** Null until typed: the pack's currency is shown and sent. */
+    quoteCcy: null as string | null,
     quotedRate: "",
     dueAt: "",
     note: "",
@@ -91,6 +94,7 @@ export function OrderFormDialog({
       ...s,
       subjectId: presetSubject ?? "",
       qty: "",
+      quoteCcy: null,
       quotedRate: "",
       note: "",
       dueAt: "",
@@ -106,6 +110,7 @@ export function OrderFormDialog({
   const errFor = (field: string) =>
     failure?.field === field ? failureMessage(failure, locale) : null;
   const customers = (subjects ?? []).filter((s) => !s.deletedAt);
+  const quoteCcy = orderQuoteCcy(f.quoteCcy, pack);
   const rows = usesRows(f.side);
   const lists = ORDER_SIDE_ROWS[f.side];
   const cryptoAssets = (assets?.crypto ?? []).map((a) => ({
@@ -137,7 +142,7 @@ export function OrderFormDialog({
                 const common = {
                   subjectId: f.subjectId,
                   side: f.side,
-                  quoteCcy: f.quoteCcy.trim().toUpperCase(),
+                  quoteCcy: quoteCcy.trim().toUpperCase(),
                   dueAt: f.dueAt || null,
                   note: f.note,
                 };
@@ -215,7 +220,7 @@ export function OrderFormDialog({
             <Field label={t("orders.form.quoteCcy")} htmlFor="of-ccy">
               <SuggestionInput
                 id="of-ccy"
-                value={f.quoteCcy}
+                value={quoteCcy}
                 onValueChange={(v) => set("quoteCcy", v)}
                 suggestions={assets?.fiat.map((a) => a.code) ?? []}
                 aria-label={t("orders.form.quoteCcy")}
@@ -318,7 +323,7 @@ export function OrderFormDialog({
               id="of-services"
               services={f.services}
               onChange={(v) => set("services", v)}
-              ccy={f.quoteCcy.trim().toUpperCase()}
+              ccy={quoteCcy.trim().toUpperCase()}
             />
           )}
           {rows && (

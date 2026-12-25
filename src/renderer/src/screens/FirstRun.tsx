@@ -97,19 +97,44 @@ export function FirstRun({
   const [parentDir, setParentDir] = useState<string | null>(null);
   const [timezone, setTimezone] = useState<string>(DEFAULT_TIMEZONE);
   const [installSeed, setInstallSeed] = useState(true);
-  const [packId, setPackId] = useState("AM-2026");
+  const [packId, setPackId] = useState("GENERIC");
   const [packOptions, setPackOptions] = useState<string[]>([
-    "AM-2026",
     "GENERIC",
+    "AM-2026",
     "CUSTOM",
   ]);
+  const [packMeta, setPackMeta] = useState<
+    Record<string, { timezone?: string; quoteCcy?: string }>
+  >({
+    GENERIC: { timezone: "UTC", quoteCcy: "USD" },
+    "AM-2026": { timezone: "Asia/Yerevan", quoteCcy: "AMD" },
+    CUSTOM: { timezone: "UTC", quoteCcy: "USD" },
+  });
 
   useEffect(() => {
     let cancelled = false;
     call("pack.list")
       .then((packs) => {
         if (cancelled || !packs.length) return;
-        setPackOptions(packs.map((p) => p.id));
+        // Keep AM-2026 easy to pick; GENERIC first as the new default.
+        const ids = packs.map((p) => p.id);
+        const ordered = [
+          ...ids.filter((id) => id === "GENERIC"),
+          ...ids.filter((id) => id === "AM-2026"),
+          ...ids.filter((id) => id !== "GENERIC" && id !== "AM-2026"),
+        ];
+        setPackOptions(ordered);
+        const meta: Record<string, { timezone?: string; quoteCcy?: string }> =
+          {};
+        for (const p of packs) {
+          meta[p.id] = {
+            timezone: p.timezone,
+            quoteCcy: p.quoteCcy,
+          };
+        }
+        setPackMeta(meta);
+        const selected = meta["GENERIC"] ?? packs[0];
+        if (selected?.timezone) setTimezone(selected.timezone);
       })
       .catch(() => undefined);
     return () => {
@@ -149,11 +174,8 @@ export function FirstRun({
 
   function pickPack(id: string) {
     setPackId(id);
-    if (id === "AM-2026") {
-      setTimezone("Asia/Yerevan");
-    } else if (id === "GENERIC" || id === "CUSTOM") {
-      setTimezone("UTC");
-    }
+    const tz = packMeta[id]?.timezone;
+    if (tz) setTimezone(tz);
   }
 
   async function pickLanguage(l: Locale) {

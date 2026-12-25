@@ -6,11 +6,15 @@ import { LOCALES, type Locale } from "../schema/enums.ts";
 import type {
   PackCustomField,
   PackCustomization,
+  PackExportProfile,
   PackField,
   PackLabels,
   PackMetadata,
   PackOverride,
   PackResolved,
+  PackRules,
+  PackSubjectKind,
+  PackTravelRuleEnforcement,
 } from "../schema/pack.ts";
 import { EngineError } from "../protocol/errors.ts";
 import type { VaultPaths } from "./paths.ts";
@@ -18,7 +22,8 @@ import { exists } from "./fs.ts";
 import { parseYaml, stringifyYaml } from "./frontmatter.ts";
 
 export const KERNEL_ID = "_kernel";
-export const DEFAULT_PACK_ID = "AM-2026";
+/** New vaults default to the international desk; AM-2026 stays a one-click pick. */
+export const DEFAULT_PACK_ID = "GENERIC";
 export const GENERIC_ID = "GENERIC";
 export const CUSTOM_ID = "CUSTOM";
 
@@ -164,6 +169,7 @@ interface RawPackDoc {
     };
   };
   customFields?: unknown;
+  rules?: unknown;
 }
 
 // Serverless builds embed the shipped YAML. Local vaults use the desktop resources.
@@ -196,6 +202,13 @@ function asStringArray(v: unknown): string[] {
   return v.filter((x): x is string => typeof x === "string");
 }
 
+function parseKinds(raw: unknown): PackSubjectKind[] | undefined {
+  const kinds = asStringArray(raw).filter(
+    (k): k is PackSubjectKind => k === "natural_person" || k === "legal_entity",
+  );
+  return kinds.length ? kinds : undefined;
+}
+
 function parsePackFields(raw: unknown): Record<string, PackField> {
   const out: Record<string, PackField> = {};
   if (!raw || typeof raw !== "object") return out;
@@ -209,7 +222,8 @@ function parsePackFields(raw: unknown): Record<string, PackField> {
       typeof v.section === "string" && SECTIONS.has(v.section)
         ? v.section
         : "other";
-    out[key] = { visible, required, section };
+    const kinds = parseKinds(v.kinds);
+    out[key] = { visible, required, section, ...(kinds ? { kinds } : {}) };
   }
   return out;
 }
@@ -240,6 +254,16 @@ function parsePackEnums(raw: unknown): Record<string, string[]> {
   return out;
 }
 
+function parseLocaleLabel(raw: unknown): Partial<Record<Locale, string>> {
+  const label: Partial<Record<Locale, string>> = {};
+  if (!raw || typeof raw !== "object") return label;
+  for (const l of LOCALES) {
+    const lv = (raw as Record<string, unknown>)[l];
+    if (typeof lv === "string" && lv) label[l] = lv;
+  }
+  return label;
+}
+
 function parseCustomFields(raw: unknown): PackCustomField[] {
   if (!Array.isArray(raw)) return [];
   const out: PackCustomField[] = [];
@@ -247,40 +271,215 @@ function parseCustomFields(raw: unknown): PackCustomField[] {
     if (!item || typeof item !== "object") continue;
     const v = item as Record<string, unknown>;
     const key = typeof v.key === "string" ? v.key : "";
-    const entity = v.entity === "tx" ? "tx" : "subject";
+    const entity =
+      v.entity === "tx" ? "tx" : v.entity === "wallet" ? "wallet" : "subject";
     const type = typeof v.type === "string" ? v.type : "string";
     if (!key || !FIELD_KEY_RE.test(key)) continue;
     if (!["string", "enum", "boolean", "decimal", "date"].includes(type))
       continue;
     const options = asStringArray(v.options);
-    const label: Partial<Record<Locale, string>> = {};
-    if (v.label && typeof v.label === "object") {
-      for (const l of LOCALES) {
-        const lv = (v.label as Record<string, unknown>)[l];
-        if (typeof lv === "string" && lv) label[l] = lv;
-      }
-    }
-    out.push({
+    const label = parseLocaleLabel(v.label);
+    const field: PackCustomField = {
       key,
       entity,
       type: type as PackCustomField["type"],
       options: options.length ? options : undefined,
       label: Object.keys(label).length ? label : { en: key },
+    };
+    if (v.required === true) field.required = true;
+    if (v.warnIfMissing === true) field.warnIfMissing = true;
+    const kinds = parseKinds(v.kinds);
+    if (kinds) field.kinds = kinds;
+    out.push(field);
+  }
+  return out;
+}
+
+function asPositiveInt(v: unknown): number | undefined {
+  return typeof v === "number" && Number.isInteger(v) && v >= 0 ? v : undefined;
+}
+
+function parseThresholds(
+  raw: unknown,
+): Array<{ amount: number; ccy: string; label?: string }> {
+  if (!Array.isArray(raw)) return [];
+  const out: Array<{ amount: number; ccy: string; label?: string }> = [];
+  for (const item of raw) {
+    if (!item || typeof item !== "object") continue;
+    const th = item as Record<string, unknown>;
+    if (typeof th.amount !== "number" || typeof th.ccy !== "string") continue;
+    out.push({
+      amount: th.amount,
+      ccy: th.ccy,
+      ...(typeof th.label === "string" ? { label: th.label } : {}),
     });
   }
   return out;
 }
 
+function parsePackRules(raw: unknown): PackRules | undefined {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined;
+  const v = raw as Record<string, unknown>;
+  const rules: PackRules = {};
+
+  if (v.regulator && typeof v.regulator === "object") {
+    const r = v.regulator as Record<string, unknown>;
+    if (typeof r.code === "string" && typeof r.name === "string")
+      rules.regulator = { code: r.code, name: r.name };
+  }
+
+  if (v.referenceRate && typeof v.referenceRate === "object") {
+    const r = v.referenceRate as Record<string, unknown>;
+    if (typeof r.quoteCcy === "string" && typeof r.source === "string") {
+      rules.referenceRate = {
+        quoteCcy: r.quoteCcy,
+        source: r.source,
+        requiredForQuoteCcys: asStringArray(r.requiredForQuoteCcys),
+        optional: r.optional === true ? true : undefined,
+        label: parseLocaleLabel(r.label),
+      };
+      if (!rules.referenceRate.requiredForQuoteCcys?.length)
+        delete rules.referenceRate.requiredForQuoteCcys;
+      if (
+        rules.referenceRate.label &&
+        Object.keys(rules.referenceRate.label).length === 0
+      )
+        delete rules.referenceRate.label;
+    }
+  }
+
+  if (v.economics && typeof v.economics === "object") {
+    const e = v.economics as Record<string, unknown>;
+    const economics: NonNullable<PackRules["economics"]> = {};
+    const vat = asPositiveInt(e.vatRateBpsDefault);
+    if (vat !== undefined) economics.vatRateBpsDefault = vat;
+    if (e.cashDesk && typeof e.cashDesk === "object") {
+      const c = e.cashDesk as Record<string, unknown>;
+      if (
+        typeof c.ccy === "string" &&
+        typeof c.capMinor === "number" &&
+        Number.isInteger(c.capMinor)
+      ) {
+        economics.cashDesk = {
+          ccy: c.ccy,
+          capMinor: c.capMinor,
+          decimals: asPositiveInt(c.decimals),
+        };
+        if (economics.cashDesk.decimals === undefined)
+          delete economics.cashDesk.decimals;
+      }
+    }
+    const valuation = asStringArray(e.valuationCcys);
+    if (valuation.length) economics.valuationCcys = valuation;
+    if (Object.keys(economics).length) rules.economics = economics;
+  }
+
+  if (v.travelRule && typeof v.travelRule === "object") {
+    const t = v.travelRule as Record<string, unknown>;
+    const enforcement: PackTravelRuleEnforcement =
+      t.enforcement === "block" ? "block" : "warn";
+    const travel: NonNullable<PackRules["travelRule"]> = {
+      enabled: t.enabled === true,
+      enforcement,
+      fields: asStringArray(t.fields),
+    };
+    if (!travel.fields?.length) delete travel.fields;
+    const selfHosted = parseThresholds(t.selfHostedCheckThresholds);
+    if (selfHosted.length) travel.selfHostedCheckThresholds = selfHosted;
+    rules.travelRule = travel;
+  }
+
+  if (v.cdd && typeof v.cdd === "object") {
+    const c = v.cdd as Record<string, unknown>;
+    const thresholds = parseThresholds(c.occasionalTxThresholds);
+    if (thresholds.length) rules.cdd = { occasionalTxThresholds: thresholds };
+  }
+
+  if (v.retention && typeof v.retention === "object") {
+    const r = v.retention as Record<string, unknown>;
+    const years = asPositiveInt(r.years);
+    if (years !== undefined) {
+      rules.retention = {
+        years,
+        extendableToYears: asPositiveInt(r.extendableToYears),
+      };
+      if (rules.retention.extendableToYears === undefined)
+        delete rules.retention.extendableToYears;
+    }
+  }
+
+  if (Array.isArray(v.riskFormIds))
+    rules.riskFormIds = asStringArray(v.riskFormIds);
+
+  if (typeof v.rejectUnknownCountry === "boolean")
+    rules.rejectUnknownCountry = v.rejectUnknownCountry;
+
+  if (v.exports && typeof v.exports === "object") {
+    const e = v.exports as Record<string, unknown>;
+    const profile = e.profile;
+    if (profile === "cba" || profile === "generic" || profile === "mica_rts") {
+      rules.exports = {
+        profile: profile as PackExportProfile,
+        regulatorJson:
+          typeof e.regulatorJson === "string" ? e.regulatorJson : undefined,
+      };
+      if (!rules.exports.regulatorJson) delete rules.exports.regulatorJson;
+    }
+  }
+
+  return Object.keys(rules).length ? rules : undefined;
+}
+
+function mergePackRules(
+  base: PackRules | undefined,
+  over: PackRules | undefined,
+): PackRules | undefined {
+  if (!base && !over) return undefined;
+  if (!over) return base;
+  if (!base) return over;
+  return {
+    ...base,
+    ...over,
+    regulator: over.regulator ?? base.regulator,
+    referenceRate: over.referenceRate
+      ? { ...base.referenceRate, ...over.referenceRate }
+      : base.referenceRate,
+    economics: over.economics
+      ? {
+          ...base.economics,
+          ...over.economics,
+          cashDesk: over.economics.cashDesk ?? base.economics?.cashDesk,
+          valuationCcys:
+            over.economics.valuationCcys ?? base.economics?.valuationCcys,
+        }
+      : base.economics,
+    travelRule: over.travelRule
+      ? { ...base.travelRule, ...over.travelRule }
+      : base.travelRule,
+    cdd: over.cdd ?? base.cdd,
+    retention: over.retention ?? base.retention,
+    riskFormIds: over.riskFormIds ?? base.riskFormIds,
+    exports: over.exports ?? base.exports,
+  };
+}
+
 function toMetadata(doc: RawPackDoc): PackMetadata {
+  const locale = (LOCALES as readonly string[]).includes(doc.locale)
+    ? (doc.locale as Locale)
+    : undefined;
   return {
     id: doc.id,
     version: doc.version ?? 1,
     name: doc.name,
     jurisdiction: doc.jurisdiction,
+    timezone: doc.timezone,
+    quoteCcy: doc.quoteCcy,
+    locale,
   };
 }
 
 function toResolved(doc: RawPackDoc): PackResolved {
+  const rules = parsePackRules(doc.rules);
   return {
     ...toMetadata(doc),
     locale: (LOCALES as readonly string[]).includes(doc.locale)
@@ -300,6 +499,7 @@ function toResolved(doc: RawPackDoc): PackResolved {
       },
     },
     customFields: parseCustomFields(doc.customFields),
+    ...(rules ? { rules } : {}),
   };
 }
 
@@ -309,7 +509,27 @@ function validatePackId(id: string): string {
   return id;
 }
 
+/**
+ * The later layer replaces a field rule, except `kinds`: overrides only carry
+ * visible/required, and must not turn a person-only field into one for everyone.
+ */
+function mergeFields(
+  base: Record<string, unknown> = {},
+  over: Record<string, unknown> = {},
+): Record<string, unknown> {
+  const out = { ...base, ...over };
+  for (const [key, rule] of Object.entries(over)) {
+    const kinds = (base[key] as { kinds?: unknown } | null | undefined)?.kinds;
+    if (kinds && rule && typeof rule === "object" && !("kinds" in rule))
+      out[key] = { ...rule, kinds };
+  }
+  return out;
+}
+
 function deepMergePack(base: RawPackDoc, over: RawPackDoc): RawPackDoc {
+  const baseRules = parsePackRules(base.rules);
+  const overRules = parsePackRules(over.rules);
+  const rules = mergePackRules(baseRules, overRules);
   const merged: RawPackDoc = {
     ...base,
     id: over.id || base.id,
@@ -320,11 +540,12 @@ function deepMergePack(base: RawPackDoc, over: RawPackDoc): RawPackDoc {
     timezone: over.timezone || base.timezone,
     quoteCcy: over.quoteCcy || base.quoteCcy,
     defaults: { ...base.defaults, ...over.defaults },
-    fields: { ...base.fields, ...over.fields },
+    fields: mergeFields(base.fields, over.fields),
     labels: { ...base.labels, ...over.labels },
     enums: { ...base.enums, ...over.enums },
     exports: over.exports ?? base.exports,
     customFields: over.customFields ?? base.customFields,
+    ...(rules ? { rules } : {}),
   };
   return merged;
 }
@@ -418,6 +639,20 @@ export async function readPackOverrides(
   return parsed.data as PackOverride;
 }
 
+const WALLET_BUILTIN = new Set([
+  "chain",
+  "network",
+  "address",
+  "addressNormalized",
+  "addressType",
+  "label",
+  "status",
+  "risk",
+  "organization",
+  "screening",
+  "extras",
+]);
+
 const customizationSchema = z.object({
   fields: z
     .record(
@@ -432,10 +667,13 @@ const customizationSchema = z.object({
     .array(
       z.object({
         key: z.string(),
-        entity: z.enum(["subject", "tx"]),
+        entity: z.enum(["subject", "tx", "wallet"]),
         type: z.enum(["string", "enum", "boolean", "decimal", "date"]),
         options: z.array(z.string()).optional(),
         label: z.record(z.string()).optional(),
+        required: z.boolean().optional(),
+        warnIfMissing: z.boolean().optional(),
+        kinds: z.array(z.enum(["natural_person", "legal_entity"])).optional(),
       }),
     )
     .optional()
@@ -480,7 +718,12 @@ export function assertCustomization(raw: unknown): PackCustomization {
         detail: "duplicate",
       });
     seen.add(id);
-    const builtins = cf.entity === "subject" ? SUBJECT_BUILTIN : TX_BUILTIN;
+    const builtins =
+      cf.entity === "subject"
+        ? SUBJECT_BUILTIN
+        : cf.entity === "wallet"
+          ? WALLET_BUILTIN
+          : TX_BUILTIN;
     if (builtins.has(cf.key))
       throw new EngineError("VALIDATION", {
         field: `${at}.key`,
@@ -507,13 +750,17 @@ export function assertCustomization(raw: unknown): PackCustomization {
           detail: "enum needs options",
         });
     }
-    customFields.push({
+    const field: PackCustomField = {
       key: cf.key,
       entity: cf.entity,
       type: cf.type,
       options,
       label,
-    });
+    };
+    if (cf.required === true) field.required = true;
+    if (cf.warnIfMissing === true) field.warnIfMissing = true;
+    if (Array.isArray(cf.kinds) && cf.kinds.length) field.kinds = [...cf.kinds];
+    customFields.push(field);
   });
   return { fields, customFields };
 }
@@ -648,7 +895,13 @@ export async function resolvePack(
     return toResolved(await composeActivePack(paths, CUSTOM_ID));
   if (snapshot) {
     const base = await readShippedRaw(snapshot.id).catch(() => null);
-    const mergedDoc = base ? deepMergePack(base, snapshot) : snapshot;
+    // The kernel comes first so snapshots written before `kinds` get them too.
+    const mergedDoc = base
+      ? deepMergePack(
+          deepMergePack(await readShippedRaw(KERNEL_ID), base),
+          snapshot,
+        )
+      : snapshot;
     return toResolved(
       deepMergePack(mergedDoc, packDocFromOverrides(overrides)),
     );
@@ -699,6 +952,7 @@ export async function writePackSnapshot(
     enums: pack.enums,
     exports: { xlsx: pack.exports.xlsx },
     customFields: pack.customFields as unknown as Record<string, unknown>[],
+    ...(pack.rules ? { rules: pack.rules } : {}),
   };
   await fs.writeFile(paths.packYaml, stringifyYaml(doc), "utf8");
 }

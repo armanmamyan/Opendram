@@ -1,10 +1,15 @@
-import type { PackCustomField, PackResolved } from "@apollo/engine/schema";
+import type {
+  Locale,
+  PackCustomField,
+  PackResolved,
+  PackSubjectKind,
+} from "@apollo/engine/schema";
 import type { MessageKey } from "../../i18n";
 
 export interface CatalogField {
   key: string;
   labelKey: MessageKey;
-  entity: "subject" | "tx";
+  entity: "subject" | "tx" | "wallet";
 }
 
 /** Built-in fields the CUSTOM editor can show or require. Core identity fields stay locked. */
@@ -73,7 +78,7 @@ export const BUILTIN_FIELDS: CatalogField[] = [
 
 export const LOCKED_FIELDS: {
   labelKey: MessageKey;
-  entity: "subject" | "tx";
+  entity: "subject" | "tx" | "wallet";
 }[] = [
   { labelKey: "subjects.form.displayName", entity: "subject" },
   { labelKey: "subjects.form.kind", entity: "subject" },
@@ -101,12 +106,16 @@ export interface CustomFieldDraft {
   id: string;
   key: string;
   keyTouched: boolean;
-  entity: "subject" | "tx";
+  entity: "subject" | "tx" | "wallet";
   type: PackCustomField["type"];
   options: string;
   labelHy: string;
   labelRu: string;
   labelEn: string;
+  /** Not editable here; carried through so a save does not drop them. */
+  required?: boolean;
+  warnIfMissing?: boolean;
+  kinds?: PackSubjectKind[];
 }
 
 export function draftFromField(field: PackCustomField): CustomFieldDraft {
@@ -120,6 +129,9 @@ export function draftFromField(field: PackCustomField): CustomFieldDraft {
     labelHy: field.label.hy ?? "",
     labelRu: field.label.ru ?? "",
     labelEn: field.label.en ?? "",
+    required: field.required,
+    warnIfMissing: field.warnIfMissing,
+    kinds: field.kinds,
   };
 }
 
@@ -175,7 +187,60 @@ export function draftToField(draft: CustomFieldDraft): PackCustomField {
     type: draft.type,
     options,
     label,
+    ...(draft.required ? { required: true } : {}),
+    ...(draft.warnIfMissing ? { warnIfMissing: true } : {}),
+    ...(draft.entity === "subject" && draft.kinds?.length
+      ? { kinds: draft.kinds }
+      : {}),
   };
+}
+
+/** The "applies to" select's value as an entity. */
+export function entityFromValue(value: string): PackCustomField["entity"] {
+  return value === "tx" || value === "wallet" ? value : "subject";
+}
+
+export function customFieldLabel(
+  field: PackCustomField,
+  locale: Locale,
+): string {
+  return (
+    field.label[locale] ??
+    field.label.en ??
+    field.label.hy ??
+    field.label.ru ??
+    field.key
+  );
+}
+
+/** `kinds` limits a subject field to people or companies; elsewhere ignored. */
+function customFieldApplies(field: PackCustomField, kind?: string): boolean {
+  if (field.entity !== "subject" || !field.kinds?.length || !kind) return true;
+  return (field.kinds as string[]).includes(kind);
+}
+
+export function customFieldRequired(
+  field: PackCustomField,
+  kind?: string,
+): boolean {
+  return Boolean(field.required) && customFieldApplies(field, kind);
+}
+
+/**
+ * The custom fields a form shows. One meant for the other subject kind stays
+ * hidden unless the record already holds a value for it.
+ */
+export function shownCustomFields(
+  fields: readonly PackCustomField[] | undefined,
+  entity: PackCustomField["entity"],
+  opts: { kind?: string; stored?: Record<string, unknown> } = {},
+): PackCustomField[] {
+  return (fields ?? []).filter((field) => {
+    if (field.entity !== entity) return false;
+    if (customFieldApplies(field, opts.kind)) return true;
+    const value = opts.stored?.[field.key];
+    return value !== undefined && value !== null && value !== "";
+  });
 }
 
 /** Overlay edited custom fields onto stored extras, leaving removed keys unchanged. */

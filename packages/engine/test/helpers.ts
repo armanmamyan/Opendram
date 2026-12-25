@@ -10,7 +10,7 @@ export async function tempDir(): Promise<string> {
 
 export async function withVault<T>(
   fn: (ctx: { engine: Engine; dir: string; vaultPath: string }) => Promise<T>,
-  opts: { seed?: boolean } = {},
+  opts: { seed?: boolean; packId?: string } = {},
 ): Promise<T> {
   const dir = await tempDir();
   const engine = new Engine({ actor: "test" });
@@ -21,6 +21,9 @@ export async function withVault<T>(
         name: "Test",
         displayName: "Test Desk",
         locale: "en",
+        // Most engine fixtures still exercise AM-2026 economics/rates/exports.
+        // Pass packId: "GENERIC" (or omit via vault.create directly) for default-pack tests.
+        packId: opts.packId ?? "AM-2026",
         installSeed: opts.seed ?? false,
       }),
     );

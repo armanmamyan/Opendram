@@ -36,6 +36,8 @@ export const walletSchema = z.object({
     vendor: z.enum(SCREENING_VENDORS).nullable(),
   }),
   seed: z.boolean(),
+  /** Pack custom fields (Travel Rule / counterparty data); optional, no schema bump. */
+  extras: z.record(z.unknown()).optional(),
   createdAt: isoDateTime,
   updatedAt: isoDateTime,
   updatedBy: z.string(),

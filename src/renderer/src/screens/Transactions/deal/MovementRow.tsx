@@ -11,6 +11,7 @@ import {
 } from "../../../components/controls";
 import { enumLabel } from "../../../i18n";
 import { fmtDate } from "../../../lib/format";
+import { useRefRateText } from "../../../lib/useRefRateText";
 import { DealChoice } from "./DealChoice";
 import { DealField } from "./DealField";
 import { fmtDealMoney } from "./deal-format";
@@ -62,6 +63,7 @@ export function MovementRow({
 }) {
   const { t } = useI18n();
   const { f, errFor, locale } = api;
+  const rateText = useRefRateText();
   const at = `deal.${side}.${index}`;
   const p = (k: string) => `${at}.${k}`;
   const put = <K extends keyof MovementForm>(k: K, v: MovementForm[K]) =>
@@ -151,7 +153,7 @@ export function MovementRow({
         hint={
           refRate?.kind === "rate" ? (
             <span className="num">
-              {t(refRate.stale ? "deal.refRateStale" : "deal.refRate", {
+              {rateText(refRate.stale ? "deal.refRateStale" : "deal.refRate", {
                 rate: refRate.rate,
                 date: fmtDate(refRate.date, locale),
               })}
@@ -160,7 +162,9 @@ export function MovementRow({
             <span
               className={refRate.required ? "text-warning-text" : undefined}
             >
-              {t("deal.refRateMissing", { asset: row.asset.toUpperCase() })}
+              {rateText("deal.refRateMissing", {
+                asset: row.asset.toUpperCase(),
+              })}
             </span>
           ) : null
         }

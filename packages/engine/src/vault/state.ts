@@ -278,7 +278,7 @@ async function loadRates(paths: VaultPaths, state: LedgerState): Promise<void> {
         detail: `rates/rates.jsonl: ${parsed.error.issues[0]?.path.join(".")} ${parsed.error.issues[0]?.message}`,
       });
     const row = parsed.data;
-    const key = rateKey(row.date, row.asset);
+    const key = rateKey(row.date, row.asset, row.quote);
     if (row.removed) state.rates.delete(key);
     else state.rates.set(key, row);
   }
@@ -344,8 +344,9 @@ async function loadRisk(paths: VaultPaths, state: LedgerState): Promise<void> {
   state.riskChainHead = state.riskAssessments.at(-1)?.hash ?? GENESIS_HASH;
 }
 
-export function rateKey(date: string, asset: string): string {
-  return `${date}|${asset.toUpperCase()}`;
+/** Quote is part of the key: an AMD rate must never answer for GEL or EUR. */
+export function rateKey(date: string, asset: string, quote: string): string {
+  return `${date}|${asset.toUpperCase()}|${quote.toUpperCase()}`;
 }
 
 async function loadDrafts(

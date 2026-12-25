@@ -13,10 +13,33 @@ import {
   withVault,
 } from "./helpers.ts";
 
-test("a new vault uses the AM-2026 pack", async () => {
+test("a new vault defaults to the GENERIC pack", async () => {
+  const dir = await tempDir();
+  const engine = new Engine({ actor: "test" });
+  try {
+    unwrap(
+      await engine.invoke("vault.create", {
+        parentDir: dir,
+        name: "Default",
+        displayName: "Default Desk",
+        locale: "en",
+      }),
+    );
+    const result = unwrap(await engine.invoke("pack.get", undefined));
+    assert.equal(result.id, "GENERIC");
+    assert.equal(result.rules?.exports?.profile, "generic");
+  } finally {
+    await engine.close();
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("withVault fixtures keep AM-2026 for Armenia regression", async () => {
   await withVault(async ({ engine }) => {
     const result = unwrap(await engine.invoke("pack.get", undefined));
     assert.equal(result.id, "AM-2026");
+    assert.equal(result.rules?.exports?.profile, "cba");
+    assert.equal(result.rules?.economics?.vatRateBpsDefault, 2000);
   });
 });
 

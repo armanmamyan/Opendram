@@ -3,6 +3,7 @@ import {
   DEFAULT_ASSETS,
   DEFAULT_KYC_CONFIG,
   DEFAULT_NAMING,
+  LOCALES,
   SCHEMA_VERSION,
   VAULT_FORMAT,
   assetsConfigSchema,
@@ -172,9 +173,14 @@ export class Vault {
       localUser = parsed.data;
     }
 
-    const locale = input.locale ?? "hy";
-    const timezone = input.timezone ?? DEFAULT_TIMEZONE;
     const packId = input.packId || DEFAULT_PACK_ID;
+    const initialPack = await resolveInitialPack(packId, input.locale ?? "en");
+    const locale: Locale =
+      input.locale ??
+      ((LOCALES as readonly string[]).includes(initialPack.locale)
+        ? (initialPack.locale as Locale)
+        : "en");
+    const timezone = input.timezone ?? initialPack.timezone ?? DEFAULT_TIMEZONE;
     const config: VaultConfig = {
       format: VAULT_FORMAT,
       schemaVersion: SCHEMA_VERSION,
@@ -228,10 +234,7 @@ export class Vault {
     );
     await writeAtomic(paths.namingYaml, stringifyYaml(DEFAULT_NAMING[locale]));
     await writeAtomic(paths.assetsYaml, stringifyYaml(DEFAULT_ASSETS));
-    await writeAtomic(
-      paths.packYaml,
-      stringifyYaml(await resolveInitialPack(packId, locale)),
-    );
+    await writeAtomic(paths.packYaml, stringifyYaml(initialPack));
     if (!ephemeralVault) {
       await writeAtomic(paths.readmeMd, readmeMd(config));
       await writeHelp(paths);
