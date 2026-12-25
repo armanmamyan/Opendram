@@ -41,6 +41,7 @@ export const hy: Record<MessageKey, string> = {
     "Միանալուց հետո «Հաճախորդներ» և «Գործարքներ» բաժիններում կտեսնեք թիմի գրառումները։ Ինտերնետ կապի դեպքում փոփոխությունները կերևան ինքնաբերաբար։",
   "workspace.newLink": "Ստեղծել ևս մեկ հրավեր",
   "settings.pack.am": "Հայաստան (AM-2026)",
+  "settings.pack.ge": "Վրաստան (GE-2026)",
   "settings.pack.generic": "Ընդհանուր",
   "settings.pack.personal": "Իմ կարգավորումները",
   "subjects.transactionCount": "Գործարքներ՝ {count}",

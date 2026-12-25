@@ -1,0 +1,275 @@
+# PENDING REVIEW: the AML law (No 5226) was amended by Law No 1976 of
+# 10 December 2026 (published 14 December 2026). Matsne had not released the
+# consolidated text when this pack was checked on 25 December 2026, so the
+# rules below follow the 1 April 2026 consolidation. Recheck the thresholds,
+# customer data and retention once the new text is available:
+# https://matsne.gov.ge/en/document/view/4690334?publication=15
+id: GE-2026
+version: "1"
+name: Georgia NBG VASP pack
+jurisdiction: GE
+locale: en
+timezone: Asia/Tbilisi
+quoteCcy: GEL
+# Nationality and document country are identity data: never prefilled.
+defaults:
+  subject.residency: GE
+fields:
+  subject.dob:
+    {
+      visible: true,
+      required: true,
+      section: identity,
+      kinds: [natural_person],
+    }
+  subject.docType:
+    {
+      visible: true,
+      required: true,
+      section: identity,
+      kinds: [natural_person],
+    }
+  subject.docNumber:
+    {
+      visible: true,
+      required: true,
+      section: identity,
+      kinds: [natural_person],
+    }
+  subject.docCountry:
+    {
+      visible: true,
+      required: true,
+      section: identity,
+      kinds: [natural_person],
+    }
+  subject.address: { visible: true, required: true, section: identity }
+  subject.nationality:
+    {
+      visible: true,
+      required: true,
+      section: identity,
+      kinds: [natural_person],
+    }
+  subject.legalName:
+    { visible: true, required: true, section: identity, kinds: [legal_entity] }
+  subject.registrationNumber:
+    { visible: true, required: true, section: identity, kinds: [legal_entity] }
+  subject.residency: { visible: true, required: true, section: kyc }
+  tx.direction: { visible: true, required: true, section: deal }
+  tx.asset: { visible: true, required: true, section: deal }
+  tx.qty: { visible: true, required: true, section: deal }
+  tx.bookedAt: { visible: true, required: true, section: deal }
+labels: {}
+enums: {}
+rules:
+  regulator:
+    code: NBG
+    name: National Bank of Georgia
+  referenceRate:
+    quoteCcy: GEL
+    source: nbg_manual
+    optional: true
+    label:
+      en: NBG reference rate
+      hy: ԱԲԳ հաշվարկային փոխարժեք
+      ru: Справочный курс НБГ
+  economics:
+    vatRateBpsDefault: 0
+    valuationCcys: [GEL, USD]
+  # NBG regulation 253/04 as amended by Order 386/04, Art. 9. LEIs and the
+  # unique transaction code are conditional, so they are recorded as custom
+  # fields but never warned about.
+  travelRule:
+    enabled: true
+    enforcement: warn
+    fields:
+      [
+        originatorName,
+        originatorLedgerAddress,
+        originatorAddressOrId,
+        beneficiaryName,
+        beneficiaryLedgerAddress,
+        beneficiaryVasp,
+        selfHostedAddress,
+      ]
+    # Art. 9(6): applies when the value exceeds the amount.
+    selfHostedCheckThresholds:
+      - { amount: 1000, ccy: EUR }
+      - { amount: 1000, ccy: USD }
+      - { amount: 3000, ccy: GEL }
+  # AML law Art. 11(1)(b): a one-time transaction that exceeds the amount.
+  cdd:
+    occasionalTxThresholds:
+      - { amount: 1000, ccy: USD, label: "Georgia AML/CFT Art. 11(1)(b) USD" }
+      - { amount: 1000, ccy: EUR, label: "Georgia AML/CFT Art. 11(1)(b) EUR" }
+      - { amount: 3000, ccy: GEL, label: "Georgia AML/CFT Art. 11(1)(b) GEL" }
+  retention:
+    years: 5
+    extendableToYears: 10
+  rejectUnknownCountry: true
+  riskFormIds: [ge-cdd-high-risk]
+  exports:
+    profile: generic
+    regulatorJson: ledger-export.json
+exports:
+  xlsx:
+    subjects:
+      [
+        id,
+        localNo,
+        displayName,
+        kind,
+        status,
+        risk,
+        residency,
+        nationality,
+        kycLevel,
+        kycStatus,
+        taxId,
+        docType,
+        docNumber,
+        docCountry,
+        address,
+        email,
+        phone,
+      ]
+    transactions:
+      [
+        id,
+        localNo,
+        status,
+        bookedAt,
+        direction,
+        kind,
+        asset,
+        qty,
+        price,
+        quoteCcy,
+        notionalQuote,
+        settlement,
+        fee,
+        primarySubjectId,
+        fromWalletId,
+        toWalletId,
+        txRef,
+        calcRateNum,
+        calcRateDate,
+        txRateNum,
+        note,
+        hash,
+      ]
+    wallets:
+      [id, localNo, label, chain, network, address, addressType, status, risk]
+customFields:
+  - key: beneficialOwner
+    entity: subject
+    type: string
+    warnIfMissing: true
+    kinds: [legal_entity]
+    label:
+      en: Beneficial owner
+      hy: Իրական շահառու
+      ru: Бенефициарный владелец
+  - key: placeOfBirth
+    entity: subject
+    type: string
+    warnIfMissing: true
+    kinds: [natural_person]
+    label:
+      en: Place of birth
+      hy: Ծննդավայր
+      ru: Место рождения
+  - key: purposeOfRelationship
+    entity: subject
+    type: string
+    warnIfMissing: true
+    label:
+      en: Purpose of relationship
+      hy: Հարաբերության նպատակ
+      ru: Цель отношений
+  - key: expectedMonthlyVolumeGel
+    entity: subject
+    type: decimal
+    warnIfMissing: true
+    label:
+      en: Expected monthly volume (GEL)
+      hy: Սպասվող ամսական ծավալ (լարի)
+      ru: Ожидаемый месячный объём (лари)
+  - key: originatorName
+    entity: tx
+    type: string
+    label:
+      en: Originator name
+      hy: Ուղարկողի անուն
+      ru: Имя отправителя
+  - key: originatorLedgerAddress
+    entity: tx
+    type: string
+    label:
+      en: Originator ledger address / account
+      hy: Ուղարկողի հաշվի / դրամապանակի հասցե
+      ru: Адрес / счёт отправителя
+  - key: originatorAddressOrId
+    entity: tx
+    type: string
+    label:
+      en: "Originator address, document and customer ID, or date and place of birth"
+      hy: "Ուղարկողի հասցե, փաստաթուղթ և հաճախորդի ID, կամ ծննդյան ամսաթիվ և վայր"
+      ru: "Адрес, документ и ID клиента отправителя либо дата и место рождения"
+  - key: beneficiaryName
+    entity: tx
+    type: string
+    label:
+      en: Beneficiary name
+      hy: Ստացողի անուն
+      ru: Имя получателя
+  - key: beneficiaryLedgerAddress
+    entity: tx
+    type: string
+    label:
+      en: Beneficiary ledger address / account
+      hy: Ստացողի հաշվի / դրամապանակի հասցե
+      ru: Адрес / счёт получателя
+  - key: beneficiaryVasp
+    entity: tx
+    type: string
+    label:
+      en: Beneficiary provider (VASP)
+      hy: Ստացողի մատակարար (VASP)
+      ru: Провайдер получателя (VASP)
+  - key: selfHostedAddress
+    entity: tx
+    type: boolean
+    label:
+      en: Self-hosted address
+      hy: Ինքնակառավարվող հասցե
+      ru: Самостоятельный адрес
+  - key: selfHostedOwnershipAssessed
+    entity: tx
+    type: boolean
+    label:
+      en: Self-hosted ownership assessed
+      hy: Ինքնակառավարվող հասցեի սեփականությունը գնահատված է
+      ru: Право собственности на самостоятельный адрес оценено
+  - key: originatorLei
+    entity: tx
+    type: string
+    label:
+      en: Originator LEI
+      hy: Ուղարկողի LEI
+      ru: LEI отправителя
+  - key: beneficiaryLei
+    entity: tx
+    type: string
+    label:
+      en: Beneficiary LEI
+      hy: Ստացողի LEI
+      ru: LEI получателя
+  - key: uniqueTransactionId
+    entity: tx
+    type: string
+    label:
+      en: Unique transaction identifier
+      hy: Գործարքի եզակի նույնացուցիչ
+      ru: Уникальный идентификатор транзакции
