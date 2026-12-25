@@ -2,10 +2,17 @@ import type { Locale } from "./enums.ts";
 
 export type PackLabels = Record<string, Partial<Record<Locale, string>>>;
 export type PackEntity = "subject" | "tx" | "wallet" | "case";
+export type PackSubjectKind = "natural_person" | "legal_entity";
+
 export interface PackField {
   visible: boolean;
   required: boolean;
   section: string;
+  /**
+   * When set on a subject field, `required` only applies to these kinds
+   * (a company has no date of birth). Unset = every kind.
+   */
+  kinds?: PackSubjectKind[];
 }
 export interface PackCustomField {
   key: string;
@@ -17,6 +24,11 @@ export interface PackCustomField {
   required?: boolean;
   /** Soft warning when missing; does not block the write. */
   warnIfMissing?: boolean;
+  /**
+   * When set, required / warnIfMissing only apply for these subject kinds.
+   * Ignored for tx and wallet custom fields.
+   */
+  kinds?: PackSubjectKind[];
 }
 
 export type PackExportProfile = "cba" | "generic" | "mica_rts";
@@ -40,10 +52,13 @@ export interface PackRules {
   travelRule?: {
     enabled: boolean;
     enforcement: PackTravelRuleEnforcement;
+    /** extras keys that warn (or block) when empty. */
     fields?: string[];
-    selfHostedCheckThreshold?: { amount: number; ccy: string };
+    /** Ownership check applies strictly above the amount in the matching currency. */
+    selfHostedCheckThresholds?: Array<{ amount: number; ccy: string }>;
   };
   cdd?: {
+    /** CDD reminder strictly above the amount in the matching currency. */
     occasionalTxThresholds?: Array<{
       amount: number;
       ccy: string;
@@ -52,6 +67,11 @@ export interface PackRules {
   };
   retention?: { years: number; extendableToYears?: number };
   riskFormIds?: string[];
+  /**
+   * A required country field is not satisfied by the kernel's "unknown"
+   * placeholder. Opt-in, so packs already in use keep accepting it.
+   */
+  rejectUnknownCountry?: boolean;
   exports?: { profile: PackExportProfile; regulatorJson?: string };
 }
 
@@ -83,12 +103,6 @@ export interface PackResolved extends PackMetadata {
     xlsx: { subjects: string[]; transactions: string[]; wallets: string[] };
   };
   customFields: PackCustomField[];
-  warnings?: {
-    entity: PackEntity;
-    id: string;
-    field: string;
-    message: string;
-  }[];
   rules?: PackRules;
 }
 export interface PackOverride {
@@ -181,4 +195,16 @@ export function packValuationCcys(pack: {
   if (fromRules?.length) return fromRules.map((c) => c.toUpperCase());
   const quote = pack.quoteCcy.toUpperCase();
   return quote === "USD" ? ["USD"] : [quote, "USD"];
+}
+
+/** True when the pack requires a built-in field for this subject kind. */
+export function packFieldRequired(
+  pack: { fields?: Record<string, PackField | undefined> },
+  key: string,
+  kind?: string,
+): boolean {
+  const rule = pack.fields?.[key];
+  if (!rule?.required) return false;
+  if (!rule.kinds?.length || !kind) return true;
+  return (rule.kinds as string[]).includes(kind);
 }

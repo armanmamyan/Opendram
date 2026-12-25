@@ -5,7 +5,7 @@ import { decimalString, idSchema, isoDate, isoDateTime } from "./primitives.ts";
 /**
  * One line in rates/rates.jsonl: the pack's daily reference rate for one
  * stablecoin on one day, entered by hand. Append-only; the newest line for a
- * (date, asset) pair wins and `removed: true` is a tombstone. Quote currency
+ * (date, asset, quote) key wins and `removed: true` is a tombstone. Quote currency
  * and source come from the active pack (`rules.referenceRate`); existing
  * AMD / cba_manual rows stay readable.
  */

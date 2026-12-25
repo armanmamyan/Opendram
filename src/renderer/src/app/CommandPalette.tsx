@@ -29,6 +29,7 @@ import { invoke, isElectron } from "../lib/casp";
 import { useRouter } from "../lib/router";
 import { searchLabels } from "../lib/search-labels";
 import { useApp } from "../lib/store";
+import { useRefRateText } from "../lib/useRefRateText";
 import { useVaultSwitch } from "../lib/useVaultSwitch";
 
 /** ⌘K: navigation + actions + live search over subjects, wallets, txs, cases. */
@@ -44,6 +45,7 @@ export function CommandPalette({
   const { t, locale } = useI18n();
   const { navigate } = useRouter();
   const { vault, naming } = useApp();
+  const rateText = useRefRateText();
   const { openFolder, toStart } = useVaultSwitch();
   const [q, setQ] = useState("");
   const [hits, setHits] = useState<SearchHit[]>([]);
@@ -188,7 +190,7 @@ export function CommandPalette({
             <ClipboardList aria-hidden /> {t("nav.orders")}
           </CommandItem>
           <CommandItem onSelect={() => go("/rates")}>
-            <Coins aria-hidden /> {t("nav.rates")}
+            <Coins aria-hidden /> {rateText("nav.rates")}
           </CommandItem>
           <CommandItem onSelect={() => go("/cases")}>
             <FolderOpen aria-hidden /> {naming?.cases ?? t("nav.cases")}

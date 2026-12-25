@@ -62,14 +62,17 @@ export function isStablecoin(vault: Vault, code: string): boolean {
   return stablecoins(vault).includes(code.toUpperCase());
 }
 
+/** Rates quoted in the active pack's reference currency. */
 export function listRates(
   vault: Vault,
   q: { from?: string; to?: string; asset?: string } = {},
 ): RateEntry[] {
   const asset = q.asset?.toUpperCase();
+  const quote = packReferenceQuoteCcy(vault.state.pack);
   return [...vault.state.rates.values()]
     .filter(
       (r) =>
+        r.quote.toUpperCase() === quote &&
         (!asset || r.asset === asset) &&
         (!q.from || r.date >= q.from) &&
         (!q.to || r.date <= q.to),
@@ -79,18 +82,23 @@ export function listRates(
     );
 }
 
-/** The rate for `date`, or the latest earlier one within RATE_MAX_STALE_DAYS. */
+/**
+ * The rate for `date`, or the latest earlier one within RATE_MAX_STALE_DAYS,
+ * in the active pack's reference currency.
+ */
 export function lookupRate(
   vault: Vault,
   date: string,
   asset: string,
 ): RateLookup {
-  const exact = vault.state.rates.get(rateKey(date, asset));
+  const quote = packReferenceQuoteCcy(vault.state.pack);
+  const exact = vault.state.rates.get(rateKey(date, asset, quote));
   if (exact) return { entry: exact, stale: false, ageDays: 0 };
   let best: RateEntry | null = null;
   const code = asset.toUpperCase();
   for (const r of vault.state.rates.values()) {
-    if (r.asset !== code || r.date > date) continue;
+    if (r.asset !== code || r.quote.toUpperCase() !== quote || r.date > date)
+      continue;
     if (!best || r.date > best.date) best = r;
   }
   if (!best) return { entry: null, stale: false, ageDays: null };
@@ -102,11 +110,12 @@ export function lookupRate(
 
 export function ratesToday(vault: Vault): RatesToday {
   const date = vault.now().slice(0, 10);
+  const quote = packReferenceQuoteCcy(vault.state.pack);
   const coins = stablecoins(vault);
   const entries: Record<string, RateEntry | null> = {};
   const missing: string[] = [];
   for (const c of coins) {
-    const hit = vault.state.rates.get(rateKey(date, c)) ?? null;
+    const hit = vault.state.rates.get(rateKey(date, c, quote)) ?? null;
     entries[c] = hit;
     if (!hit) missing.push(c);
   }
@@ -125,13 +134,15 @@ export async function recordRate(
       field: "asset",
       detail: `${asset} is not marked as a stablecoin in config/assets.yaml`,
     });
-  const previous = vault.state.rates.get(rateKey(input.date, asset)) ?? null;
   const pack = vault.state.pack;
+  const quote = packReferenceQuoteCcy(pack);
+  const previous =
+    vault.state.rates.get(rateKey(input.date, asset, quote)) ?? null;
   const row = rateEntrySchema.parse({
     id: newId("rate"),
     date: input.date,
     asset,
-    quote: packReferenceQuoteCcy(pack),
+    quote,
     rate: input.rate,
     source: asRateSource(packReferenceRateSource(pack)),
     note: input.note ?? "",
@@ -140,7 +151,7 @@ export async function recordRate(
     at: vault.now(),
   });
   await appendJsonl(vault.paths.ratesJsonl, row);
-  vault.state.rates.set(rateKey(row.date, row.asset), row);
+  vault.state.rates.set(rateKey(row.date, row.asset, row.quote), row);
   await vault.audit("rate.recorded", "rate", row.id, {
     date: row.date,
     asset: row.asset,
@@ -155,7 +166,7 @@ export async function removeRate(
   q: { date: string; asset: string },
 ): Promise<{ removed: boolean }> {
   vault.assertWritable();
-  const key = rateKey(q.date, q.asset);
+  const key = rateKey(q.date, q.asset, packReferenceQuoteCcy(vault.state.pack));
   const existing = vault.state.rates.get(key);
   if (!existing) return { removed: false };
   const row = rateEntrySchema.parse({
