@@ -79,10 +79,18 @@ export function initialTxForm(
     subjectId: string | null;
     adjusting: boolean;
     quoteCcy?: string;
+    /** Pack VAT default; fills the rate only where no fee is saved yet. */
+    vatRateBpsDefault?: number;
   },
 ): TxForm {
   const minor = (v: number | null | undefined, d: number | null | undefined) =>
     v != null ? formatMinor(v, d ?? 0) : "";
+  const feeSaved =
+    src?.feeAmountMinor != null ||
+    Boolean(src?.feeType) ||
+    src?.vatAmountMinor != null;
+  const vatRateBps =
+    src?.vatRateBps ?? (feeSaved ? null : opts.vatRateBpsDefault);
   return {
     bookedAt: src ? toInputDateTime(src.bookedAt) : nowLocalInput(opts.tz),
     startedAt: src?.startedAt ? toInputDateTime(src.startedAt) : "",
@@ -122,7 +130,7 @@ export function initialTxForm(
     feeSide: src?.feeSide ?? "",
     feeIncluded: src?.feeIncludedInProvided ?? false,
     vatApplicable: src?.vatApplicable ?? false,
-    vatRateBps: src?.vatRateBps != null ? String(src.vatRateBps) : "",
+    vatRateBps: vatRateBps != null ? String(vatRateBps) : "",
     vatAmount:
       src?.vatAmountMinor != null
         ? formatMinor(src.vatAmountMinor, src.feeDecimals ?? 2)
@@ -297,15 +305,13 @@ export function buildTxPayload(
     if (f.feeSide) economics.feeSide = f.feeSide;
     economics.feeIncludedInProvided = f.feeIncluded;
     economics.vatApplicable = f.vatApplicable;
-    const bps = Number(f.vatRateBps);
-    if (Number.isInteger(bps) && bps >= 0) economics.vatRateBps = bps;
+    // A blank rate is "not set", never 0: the engine then applies the pack's.
+    const bpsText = f.vatRateBps.trim();
+    const bps = /^\d+$/.test(bpsText) ? Number(bpsText) : null;
+    if (bps !== null) economics.vatRateBps = bps;
+    else if (!bpsText && opts.editing) economics.vatRateBps = null;
     let vat = f.vatAmount.trim() ? decimalToMinor(f.vatAmount, feeDec) : null;
-    if (
-      f.vatApplicable &&
-      vat == null &&
-      feeMinor != null &&
-      Number.isInteger(bps)
-    )
+    if (f.vatApplicable && vat == null && feeMinor != null && bps !== null)
       vat = Math.floor((feeMinor * bps) / 10_000);
     if (vat != null) economics.vatAmountMinor = vat;
   }

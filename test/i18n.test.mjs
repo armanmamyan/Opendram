@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { buildSync } from "esbuild";
+import { parse } from "yaml";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 const { outputFiles } = buildSync({
@@ -10,6 +12,7 @@ const { outputFiles } = buildSync({
     contents: `
     export {searchLabels} from "./src/renderer/src/lib/search-labels";
     export {dictionaries, enumLabel, packLabel} from "./src/renderer/src/i18n";
+    export {refRateText, REF_RATE_KEYS} from "./src/renderer/src/lib/ref-rate";
     export {localizedNaming} from "./src/renderer/src/lib/naming";
   `,
     resolveDir: root,
@@ -19,11 +22,18 @@ const { outputFiles } = buildSync({
   platform: "browser",
   write: false,
 });
-const { dictionaries, localizedNaming, searchLabels, enumLabel, packLabel } =
-  await import(
-    "data:text/javascript;base64," +
-      Buffer.from(outputFiles[0].contents).toString("base64")
-  );
+const {
+  dictionaries,
+  localizedNaming,
+  searchLabels,
+  enumLabel,
+  packLabel,
+  refRateText,
+  REF_RATE_KEYS,
+} = await import(
+  "data:text/javascript;base64," +
+    Buffer.from(outputFiles[0].contents).toString("base64")
+);
 
 test("desktop translations cover the same keys and placeholders", () => {
   const vars = (text) =>
@@ -128,4 +138,105 @@ test("Supabase credential hints match the Dashboard in every language", () => {
       assert.ok(dict["workspace.error." + key]?.trim());
     }
   }
+});
+
+const packRules = (id) =>
+  parse(
+    readFileSync(`${root}packages/engine/resources/packs/${id}.yaml`, "utf8"),
+  );
+const translate = (locale) => (key, vars) => {
+  let out = dictionaries[locale][key];
+  for (const [k, v] of Object.entries(vars ?? {}))
+    out = out.replaceAll(`{${k}}`, String(v));
+  return out;
+};
+const RATE_VARS = { assets: "USDT", asset: "USDT", date: "D", rate: "390" };
+
+test("AM-2026 rate copy reads as it always has", () => {
+  const am = packRules("AM-2026");
+  const text = (locale, key) =>
+    refRateText(key, { t: translate(locale), pack: am, locale }, RATE_VARS);
+  const expected = {
+    en: {
+      "nav.rates": "CBA rates",
+      "rates.title": "CBA rates",
+      "rates.rate": "AMD per unit",
+      "rates.missingBanner": "Today's CBA rate is missing for USDT.",
+      "tx.form.calcRate": "CBA calculation rate",
+      "tx.form.perUnit": "AMD per USDT",
+      "tx.form.rateMissing": "No CBA rate entered for D.",
+      "tx.form.amdAtCalc": "At CBA rate",
+      "orders.detail.cbaRate": "CBA rate when taken",
+      "deal.refRate": "CBA rate 390 AMD · D",
+      "deal.refRateStale": "CBA rate 390 AMD from D, the latest recorded",
+      "deal.refRateMissing": "No CBA rate recorded for USDT on this date.",
+      "deal.issue.cbaRate":
+        "Record the CBA rate for this asset and date before creating.",
+      "deal.detail.refRate": "CBA rate",
+    },
+    hy: {
+      "nav.rates": "ԿԲ փոխարժեքներ",
+      "rates.missingBanner": "Այսօրվա ԿԲ փոխարժեքը բացակայում է՝ USDT։",
+      "tx.form.calcRate": "ԿԲ հաշվարկային փոխարժեք",
+      "tx.form.perUnit": "Դրամ մեկ USDT-ի դիմաց",
+      "deal.refRate": "ԿԲ փոխարժեք 390 AMD · D",
+      "deal.refRateStale": "ԿԲ փոխարժեք 390 AMD՝ D, վերջին գրանցվածը",
+    },
+    ru: {
+      "nav.rates": "Курсы ЦБ",
+      "rates.missingBanner": "Не введён сегодняшний курс ЦБ для USDT.",
+      "tx.form.calcRate": "Расчётный курс ЦБ",
+      "tx.form.perUnit": "Драм за USDT",
+      "deal.refRate": "Курс ЦБ 390 AMD · D",
+      "deal.refRateStale": "Курс ЦБ 390 AMD от D, последний записанный",
+    },
+  };
+  for (const [locale, lines] of Object.entries(expected))
+    for (const [key, line] of Object.entries(lines))
+      assert.equal(text(locale, key), line, `${locale} ${key}`);
+  assert.equal(
+    translate("en")("deal.issue.cashAmd", { ccy: "AMD" }),
+    "The cash desk takes AMD only. Value this deal in AMD or pick another method.",
+  );
+});
+
+test("other packs name their own rate and currency, never the CBA or AMD", () => {
+  const cba = /CBA|Armenia|AMD|ԿԲ|դրամ(?!ապան)|ЦБ|Центральн|драм/i;
+  // Every shipped pack but Armenia's, so a new pack is covered when it lands.
+  const others = readdirSync(`${root}packages/engine/resources/packs`)
+    .filter((f) => /^[A-Z].*(?<!\.template)\.yaml$/.test(f))
+    .map((f) => f.replace(/\.yaml$/, ""))
+    .filter((id) => id !== "AM-2026")
+    .map(packRules);
+  assert.ok(others.length >= 2);
+  for (const locale of Object.keys(dictionaries)) {
+    const read = (key, pack) =>
+      refRateText(key, { t: translate(locale), pack, locale }, RATE_VARS);
+    for (const pack of [...others, null])
+      for (const key of REF_RATE_KEYS) {
+        const line = read(key, pack);
+        assert.doesNotMatch(line, cba, `${locale} ${key}`);
+        assert.doesNotMatch(line, /[{}]/, `${locale} ${key}`);
+      }
+    for (const pack of others) {
+      const rate = pack.rules.referenceRate;
+      assert.equal(read("rates.title", pack), rate.label[locale]);
+      assert.ok(read("deal.refRate", pack).includes(`390 ${rate.quoteCcy}`));
+    }
+  }
+  // A label missing in the user's language falls back to English.
+  const enOnly = {
+    quoteCcy: "GEL",
+    rules: {
+      referenceRate: { quoteCcy: "GEL", source: "x", label: { en: "NBG" } },
+    },
+  };
+  assert.equal(
+    refRateText("rates.title", {
+      t: translate("ru"),
+      pack: enOnly,
+      locale: "ru",
+    }),
+    "NBG",
+  );
 });

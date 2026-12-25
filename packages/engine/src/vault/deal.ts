@@ -5,7 +5,10 @@ import {
   type DealSnapshot,
   type Transaction,
 } from "../schema/index.ts";
-import { packRateRequiredQuoteCcys } from "../schema/pack.ts";
+import {
+  packRateRequiredQuoteCcys,
+  packReferenceQuoteCcy,
+} from "../schema/pack.ts";
 import { EngineError } from "../protocol/errors.ts";
 import { calculateDeal, dealDefaultVatRateBps } from "../deal/calc.ts";
 import { dealLedgerFields } from "../deal/ledger-fields.ts";
@@ -63,10 +66,17 @@ export function applyDealToInput(vault: Vault, raw: unknown): unknown {
 /** Reference rates + calculation. Returns the deal with computed fields filled. */
 function computeDeal(vault: Vault, deal: Deal, bookedAt: string): Deal {
   const date = bookedAt.slice(0, 10);
+  const packQuote = packReferenceQuoteCcy(vault.state.pack);
   const withRate = (m: DealMovement): DealMovement => {
     if (!m.asset.trim() || !isStablecoin(vault, m.asset)) return m;
     const { entry } = lookupRate(vault, date, m.asset);
-    if (!entry) return m;
+    if (!entry) {
+      // A recorded rate left over from another pack's currency does not count.
+      const old = m.referenceRate;
+      return old?.rateId && old.quote.toUpperCase() !== packQuote
+        ? { ...m, referenceRate: undefined }
+        : m;
+    }
     return {
       ...m,
       referenceRate: {

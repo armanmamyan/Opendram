@@ -9,6 +9,7 @@ import {
   type TransactionInput,
   type TxStatus,
 } from "../schema/index.ts";
+import type { PackWriteWarning } from "../schema/pack.ts";
 import { EngineError } from "../protocol/errors.ts";
 import { hashRecord } from "./canonical.ts";
 import { removeIfExists, writeAtomic } from "./fs.ts";
@@ -274,6 +275,9 @@ export const postInputSchema = z.union([
   z.object({ tx: z.unknown() }),
 ]);
 
+/** A written row plus the pack's soft warnings. They are never stored or hashed. */
+export type TxWriteResult = TxListItem & { packWarnings?: PackWriteWarning[] };
+
 /**
  * Post = validate + assign local number + hash-chain + append to the month
  * file + upsert links + audit. The draft file (if any) is removed afterwards.
@@ -281,7 +285,7 @@ export const postInputSchema = z.union([
 export async function postTransaction(
   vault: Vault,
   raw: unknown,
-): Promise<TxListItem> {
+): Promise<TxWriteResult> {
   vault.assertWritable();
   const input = validate(postInputSchema, raw);
   let draft: TransactionDraft;
@@ -324,7 +328,10 @@ export async function postTransaction(
     actorRole: actorRoleOf(raw),
     ...(packWarnings.length ? { packWarnings } : {}),
   });
-  return decorateTx(vault, row);
+  return {
+    ...decorateTx(vault, row),
+    ...(packWarnings.length ? { packWarnings } : {}),
+  };
 }
 
 export const voidInputSchema = z.object({
@@ -371,7 +378,7 @@ export const adjustInputSchema = z.object({
 export async function adjustTransaction(
   vault: Vault,
   raw: unknown,
-): Promise<TxListItem> {
+): Promise<TxWriteResult> {
   vault.assertWritable();
   const input = validate(adjustInputSchema, raw);
   const original = requirePosted(vault, input.id);
@@ -410,13 +417,22 @@ export async function adjustTransaction(
     localNo: original.localNo,
   });
   validateForPosting(vault, candidate, original.extras);
+  const packWarnings = collectPackWarnings(
+    vault,
+    "tx",
+    candidate as unknown as Record<string, unknown>,
+  );
   const row = await appendChained(vault, candidate);
   await upsertLinks(vault, row);
   await vault.audit("tx.adjusted", "tx", original.id, {
     adjustmentId: row.id,
     reason: input.reason,
+    ...(packWarnings.length ? { packWarnings } : {}),
   });
-  return decorateTx(vault, row);
+  return {
+    ...decorateTx(vault, row),
+    ...(packWarnings.length ? { packWarnings } : {}),
+  };
 }
 
 function actorRoleOf(raw: unknown): string {

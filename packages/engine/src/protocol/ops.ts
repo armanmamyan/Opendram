@@ -44,6 +44,7 @@ import type {
   PackMetadata,
   PackOverride,
   PackResolved,
+  PackWriteWarning,
 } from "../schema/pack.ts";
 import type {
   DossierInput,
@@ -130,7 +131,8 @@ export interface Ops {
   };
   "subject.upsert": {
     payload: { subject: unknown; expectedRevision?: number };
-    result: SubjectRecord;
+    /** `packWarnings` as on tx.post: returned, never stored. */
+    result: SubjectRecord & { packWarnings?: PackWriteWarning[] };
   };
   "subject.delete": {
     payload: { id: string; hard?: boolean };
@@ -285,12 +287,13 @@ export interface Ops {
   "tx.draft.delete": { payload: { id: string }; result: { deleted: true } };
   "tx.post": {
     payload: ({ id: string } | { tx: unknown }) & { actorRole?: string };
-    result: TxListItem;
+    /** `packWarnings` is present only when the pack's soft checks found something. */
+    result: TxListItem & { packWarnings?: PackWriteWarning[] };
   };
   "tx.void": { payload: { id: string; reason: string }; result: TxListItem };
   "tx.adjust": {
     payload: { id: string; changes: unknown; reason: string };
-    result: TxListItem;
+    result: TxListItem & { packWarnings?: PackWriteWarning[] };
   };
   "tx.chain.verify": {
     payload: void;

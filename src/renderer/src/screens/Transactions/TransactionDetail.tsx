@@ -4,7 +4,9 @@ import { useI18n } from "@apollo/kit";
 import { PageHeader } from "../../components/PageHeader";
 import { Button } from "@/components/ui/button";
 import { call } from "../../lib/casp";
+import { packReferenceQuoteCcy } from "@apollo/engine/schema";
 import { useOp, useApp } from "../../lib/store";
+import { useRefRateText } from "../../lib/useRefRateText";
 import { useRouter } from "../../lib/router";
 import { listHref } from "../../lib/workspace-href";
 import {
@@ -92,7 +94,10 @@ const KNOWN_DEAL_TX_KEYS = new Set([...KNOWN_TX_KEYS, ...DEAL_LEDGER_KEYS]);
 
 export function TransactionDetail({ id }: { id: string }) {
   const { t } = useI18n();
-  const mayReview = useApp().workspace?.profile.role !== "operator";
+  const { workspace, pack } = useApp();
+  const mayReview = workspace?.profile.role !== "operator";
+  const refCcy = pack ? packReferenceQuoteCcy(pack) : "";
+  const rateText = useRefRateText();
   const locale = useLocale();
   const { route, navigate } = useRouter();
   const { data, error, reload } = useOp(() => call("tx.get", { id }), [id]);
@@ -232,9 +237,9 @@ export function TransactionDetail({ id }: { id: string }) {
           ...(tx.calcRateNum
             ? ([
                 [
-                  t("tx.form.calcRate"),
+                  rateText("tx.form.calcRate"),
                   <span key="cr" className="num">
-                    {tx.calcRateNum} AMD
+                    {tx.calcRateNum} {refCcy}
                     <span className="text-muted-foreground text-xs">
                       {" "}
                       · {fmtDate(tx.calcRateDate, locale)}
@@ -248,7 +253,7 @@ export function TransactionDetail({ id }: { id: string }) {
                 [
                   t("tx.form.txRate"),
                   <span key="tr" className="num">
-                    {tx.txRateNum} AMD
+                    {tx.txRateNum} {tx.quoteCcy}
                   </span>,
                 ],
               ] as [string, React.ReactNode][])

@@ -13,6 +13,7 @@ import type {
   PackOverride,
   PackResolved,
   PackRules,
+  PackSubjectKind,
   PackTravelRuleEnforcement,
 } from "../schema/pack.ts";
 import { EngineError } from "../protocol/errors.ts";
@@ -169,7 +170,6 @@ interface RawPackDoc {
   };
   customFields?: unknown;
   rules?: unknown;
-  warnings?: unknown;
 }
 
 // Serverless builds embed the shipped YAML. Local vaults use the desktop resources.
@@ -202,6 +202,13 @@ function asStringArray(v: unknown): string[] {
   return v.filter((x): x is string => typeof x === "string");
 }
 
+function parseKinds(raw: unknown): PackSubjectKind[] | undefined {
+  const kinds = asStringArray(raw).filter(
+    (k): k is PackSubjectKind => k === "natural_person" || k === "legal_entity",
+  );
+  return kinds.length ? kinds : undefined;
+}
+
 function parsePackFields(raw: unknown): Record<string, PackField> {
   const out: Record<string, PackField> = {};
   if (!raw || typeof raw !== "object") return out;
@@ -215,7 +222,8 @@ function parsePackFields(raw: unknown): Record<string, PackField> {
       typeof v.section === "string" && SECTIONS.has(v.section)
         ? v.section
         : "other";
-    out[key] = { visible, required, section };
+    const kinds = parseKinds(v.kinds);
+    out[key] = { visible, required, section, ...(kinds ? { kinds } : {}) };
   }
   return out;
 }
@@ -280,13 +288,8 @@ function parseCustomFields(raw: unknown): PackCustomField[] {
     };
     if (v.required === true) field.required = true;
     if (v.warnIfMissing === true) field.warnIfMissing = true;
-    if (Array.isArray(v.kinds)) {
-      const kinds = v.kinds.filter(
-        (k): k is "natural_person" | "legal_entity" =>
-          k === "natural_person" || k === "legal_entity",
-      );
-      if (kinds.length) field.kinds = kinds;
-    }
+    const kinds = parseKinds(v.kinds);
+    if (kinds) field.kinds = kinds;
     out.push(field);
   }
   return out;
@@ -294,6 +297,24 @@ function parseCustomFields(raw: unknown): PackCustomField[] {
 
 function asPositiveInt(v: unknown): number | undefined {
   return typeof v === "number" && Number.isInteger(v) && v >= 0 ? v : undefined;
+}
+
+function parseThresholds(
+  raw: unknown,
+): Array<{ amount: number; ccy: string; label?: string }> {
+  if (!Array.isArray(raw)) return [];
+  const out: Array<{ amount: number; ccy: string; label?: string }> = [];
+  for (const item of raw) {
+    if (!item || typeof item !== "object") continue;
+    const th = item as Record<string, unknown>;
+    if (typeof th.amount !== "number" || typeof th.ccy !== "string") continue;
+    out.push({
+      amount: th.amount,
+      ccy: th.ccy,
+      ...(typeof th.label === "string" ? { label: th.label } : {}),
+    });
+  }
+  return out;
 }
 
 function parsePackRules(raw: unknown): PackRules | undefined {
@@ -363,34 +384,14 @@ function parsePackRules(raw: unknown): PackRules | undefined {
       fields: asStringArray(t.fields),
     };
     if (!travel.fields?.length) delete travel.fields;
-    if (
-      t.selfHostedCheckThreshold &&
-      typeof t.selfHostedCheckThreshold === "object"
-    ) {
-      const s = t.selfHostedCheckThreshold as Record<string, unknown>;
-      if (typeof s.amount === "number" && typeof s.ccy === "string")
-        travel.selfHostedCheckThreshold = { amount: s.amount, ccy: s.ccy };
-    }
+    const selfHosted = parseThresholds(t.selfHostedCheckThresholds);
+    if (selfHosted.length) travel.selfHostedCheckThresholds = selfHosted;
     rules.travelRule = travel;
   }
 
   if (v.cdd && typeof v.cdd === "object") {
     const c = v.cdd as Record<string, unknown>;
-    const thresholds: NonNullable<
-      NonNullable<PackRules["cdd"]>["occasionalTxThresholds"]
-    > = [];
-    if (Array.isArray(c.occasionalTxThresholds)) {
-      for (const item of c.occasionalTxThresholds) {
-        if (!item || typeof item !== "object") continue;
-        const th = item as Record<string, unknown>;
-        if (typeof th.amount === "number" && typeof th.ccy === "string")
-          thresholds.push({
-            amount: th.amount,
-            ccy: th.ccy,
-            label: typeof th.label === "string" ? th.label : undefined,
-          });
-      }
-    }
+    const thresholds = parseThresholds(c.occasionalTxThresholds);
     if (thresholds.length) rules.cdd = { occasionalTxThresholds: thresholds };
   }
 
@@ -409,6 +410,9 @@ function parsePackRules(raw: unknown): PackRules | undefined {
 
   if (Array.isArray(v.riskFormIds))
     rules.riskFormIds = asStringArray(v.riskFormIds);
+
+  if (typeof v.rejectUnknownCountry === "boolean")
+    rules.rejectUnknownCountry = v.rejectUnknownCountry;
 
   if (v.exports && typeof v.exports === "object") {
     const e = v.exports as Record<string, unknown>;
@@ -505,6 +509,23 @@ function validatePackId(id: string): string {
   return id;
 }
 
+/**
+ * The later layer replaces a field rule, except `kinds`: overrides only carry
+ * visible/required, and must not turn a person-only field into one for everyone.
+ */
+function mergeFields(
+  base: Record<string, unknown> = {},
+  over: Record<string, unknown> = {},
+): Record<string, unknown> {
+  const out = { ...base, ...over };
+  for (const [key, rule] of Object.entries(over)) {
+    const kinds = (base[key] as { kinds?: unknown } | null | undefined)?.kinds;
+    if (kinds && rule && typeof rule === "object" && !("kinds" in rule))
+      out[key] = { ...rule, kinds };
+  }
+  return out;
+}
+
 function deepMergePack(base: RawPackDoc, over: RawPackDoc): RawPackDoc {
   const baseRules = parsePackRules(base.rules);
   const overRules = parsePackRules(over.rules);
@@ -519,7 +540,7 @@ function deepMergePack(base: RawPackDoc, over: RawPackDoc): RawPackDoc {
     timezone: over.timezone || base.timezone,
     quoteCcy: over.quoteCcy || base.quoteCcy,
     defaults: { ...base.defaults, ...over.defaults },
-    fields: { ...base.fields, ...over.fields },
+    fields: mergeFields(base.fields, over.fields),
     labels: { ...base.labels, ...over.labels },
     enums: { ...base.enums, ...over.enums },
     exports: over.exports ?? base.exports,
@@ -874,7 +895,13 @@ export async function resolvePack(
     return toResolved(await composeActivePack(paths, CUSTOM_ID));
   if (snapshot) {
     const base = await readShippedRaw(snapshot.id).catch(() => null);
-    const mergedDoc = base ? deepMergePack(base, snapshot) : snapshot;
+    // The kernel comes first so snapshots written before `kinds` get them too.
+    const mergedDoc = base
+      ? deepMergePack(
+          deepMergePack(await readShippedRaw(KERNEL_ID), base),
+          snapshot,
+        )
+      : snapshot;
     return toResolved(
       deepMergePack(mergedDoc, packDocFromOverrides(overrides)),
     );

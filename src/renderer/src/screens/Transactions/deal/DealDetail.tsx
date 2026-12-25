@@ -5,6 +5,7 @@ import { KycBadge } from "../../../components/kyc";
 import { enumLabel } from "../../../i18n";
 import { fmtDate, fmtDateTime, fmtMoney } from "../../../lib/format";
 import { useRouter } from "../../../lib/router";
+import { useRefRateText } from "../../../lib/useRefRateText";
 import { DealSummary } from "./DealSummary";
 import { fmtDealMoney } from "./deal-format";
 
@@ -16,6 +17,7 @@ export function DealDetail({ deal }: { deal: Deal }) {
   const { t } = useI18n();
   const locale = useLocale();
   const { navigate } = useRouter();
+  const rateText = useRefRateText();
   const ccy = deal.valuationCcy;
   const snap = deal.snapshot ?? null;
   const accounts = snap?.org.accounts ?? [];
@@ -67,7 +69,7 @@ export function DealDetail({ deal }: { deal: Deal }) {
           ) : null}
           {m.referenceRate ? (
             <span className="num">
-              {t("deal.detail.refRate")} {m.referenceRate.rate}{" "}
+              {rateText("deal.detail.refRate")} {m.referenceRate.rate}{" "}
               {m.referenceRate.quote} · {fmtDate(m.referenceRate.date, locale)}
             </span>
           ) : null}

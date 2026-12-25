@@ -1,9 +1,11 @@
 import Big from "big.js";
 import { EngineError } from "../protocol/errors.ts";
-import type {
-  PackCustomField,
-  PackEntity,
-  PackWriteWarning,
+import {
+  packFieldRequired,
+  type PackCustomField,
+  type PackEntity,
+  type PackSubjectKind,
+  type PackWriteWarning,
 } from "../schema/pack.ts";
 import type { Vault } from "./vault.ts";
 
@@ -30,31 +32,27 @@ function isEmpty(value: unknown): boolean {
   );
 }
 
-/** Built-in subject fields that only apply to one kind. */
-const PERSON_ONLY_FIELDS = new Set([
-  "firstName",
-  "lastName",
-  "dob",
-  "patronymic",
-]);
-const ENTITY_ONLY_FIELDS = new Set(["legalName", "registrationNumber"]);
+/** Country fields whose "unknown" placeholder is not an answer. */
+const COUNTRY_FIELDS = new Set(["residency", "nationality", "docCountry"]);
+
+/** Rows that move no crypto to or from a counterparty: no travel-rule data. */
+const NO_TRANSFER_DIRECTIONS = new Set(["fee", "adjustment", "consultancy"]);
+
+function travelRuleApplies(tx: Record<string, unknown>): boolean {
+  return (
+    tx.kind !== "internal" && !NO_TRANSFER_DIRECTIONS.has(String(tx.direction))
+  );
+}
 
 function subjectKindOf(fields: Record<string, unknown>): string | undefined {
   return typeof fields.kind === "string" ? fields.kind : undefined;
-}
-
-function builtInApplies(field: string, kind: string | undefined): boolean {
-  if (!kind) return true;
-  if (PERSON_ONLY_FIELDS.has(field)) return kind === "natural_person";
-  if (ENTITY_ONLY_FIELDS.has(field)) return kind === "legal_entity";
-  return true;
 }
 
 function customApplies(cf: PackCustomField, kind: string | undefined): boolean {
   if (!cf.kinds?.length) return true;
   if (cf.entity !== "subject") return true;
   if (!kind) return true;
-  return cf.kinds.includes(kind as "natural_person" | "legal_entity");
+  return cf.kinds.includes(kind as PackSubjectKind);
 }
 
 export function checkRequired(
@@ -64,13 +62,16 @@ export function checkRequired(
 ): void {
   const pack = vault.state.pack;
   const kind = entity === "subject" ? subjectKindOf(fields) : undefined;
-  for (const [key, rule] of Object.entries(pack.fields ?? {})) {
-    if (!rule || typeof rule !== "object") continue;
-    if (!rule.required) continue;
+  for (const key of Object.keys(pack.fields ?? {})) {
     if (!key.startsWith(`${entity}.`)) continue;
+    if (!packFieldRequired(pack, key, kind)) continue;
     const field = key.slice(entity.length + 1);
-    if (entity === "subject" && !builtInApplies(field, kind)) continue;
-    if (isEmpty(fields[field]))
+    const unknownCountry =
+      entity === "subject" &&
+      COUNTRY_FIELDS.has(field) &&
+      fields[field] === "unknown" &&
+      pack.rules?.rejectUnknownCountry === true;
+    if (unknownCountry || isEmpty(fields[field]))
       throw new EngineError("REQUIRED", {
         field,
         detail: `${pack.id}: ${key} is required by pack`,
@@ -99,6 +100,7 @@ export function checkRequired(
     travel?.enabled &&
     travel.enforcement === "block" &&
     entity === "tx" &&
+    travelRuleApplies(fields) &&
     travel.fields?.length
   ) {
     for (const key of travel.fields) {
@@ -162,53 +164,43 @@ export function collectPackWarnings(
     });
   }
 
-  const travel = pack.rules?.travelRule;
-  if (
-    travel?.enabled &&
-    travel.enforcement === "warn" &&
-    entity === "tx" &&
-    travel.fields?.length
-  ) {
-    for (const key of travel.fields) {
-      if (!isEmpty(extras[key])) continue;
-      push({
-        entity: "tx",
-        field: `extras.${key}`,
-        id: `travelRule:${key}`,
-        message: `${pack.id}: travel rule field extras.${key} is recommended`,
-      });
-    }
-  }
+  if (entity !== "tx") return out;
 
-  if (travel?.enabled && entity === "tx" && travel.selfHostedCheckThreshold) {
-    const threshold = travel.selfHostedCheckThreshold;
-    const selfHosted = extras.selfHostedAddress === true;
-    const assessed = extras.selfHostedOwnershipAssessed === true;
+  const travel = pack.rules?.travelRule;
+  if (travel?.enabled && travelRuleApplies(fields)) {
+    if (travel.enforcement === "warn")
+      for (const key of travel.fields ?? []) {
+        if (!isEmpty(extras[key])) continue;
+        push({
+          entity: "tx",
+          field: `extras.${key}`,
+          id: `travelRule:${key}`,
+          message: `${pack.id}: travel rule field extras.${key} is recommended`,
+        });
+      }
+    const over = travel.selfHostedCheckThresholds?.find((th) =>
+      exceedsThreshold(fields, th),
+    );
     if (
-      selfHosted &&
-      !assessed &&
-      exceedsSelfHostedThreshold(fields, threshold)
-    ) {
+      over &&
+      extras.selfHostedAddress === true &&
+      extras.selfHostedOwnershipAssessed !== true
+    )
       push({
         entity: "tx",
         field: "extras.selfHostedOwnershipAssessed",
         id: "travelRule:selfHostedOwnershipAssessed",
-        message: `${pack.id}: self-hosted ownership should be assessed above ${threshold.amount} ${threshold.ccy} (TFR Art. 14(5))`,
+        message: `${pack.id}: self-hosted address ownership should be assessed above ${over.amount} ${over.ccy}`,
       });
-    }
   }
 
-  for (const w of pack.warnings ?? []) {
-    if (w.entity !== entity) continue;
-    const value = w.field.startsWith("extras.")
-      ? extras[w.field.slice("extras.".length)]
-      : fields[w.field];
-    if (!isEmpty(value)) continue;
+  for (const th of pack.rules?.cdd?.occasionalTxThresholds ?? []) {
+    if (!exceedsThreshold(fields, th)) continue;
     push({
-      entity: w.entity,
-      field: w.field,
-      id: w.id,
-      message: w.message,
+      entity: "tx",
+      field: "notionalQuote",
+      id: `occasionalTx:${th.ccy.toUpperCase()}`,
+      message: `${pack.id}: one-time virtual-asset transaction above ${th.amount} ${th.ccy}: complete customer due diligence${th.label ? ` (${th.label})` : ""}`,
     });
   }
 
@@ -216,37 +208,30 @@ export function collectPackWarnings(
 }
 
 /**
- * Compare the tx notional (or qty × price) against the pack threshold when
- * quote currencies match. Returns false when the amount cannot be determined.
+ * True when the tx notional is strictly above the threshold. False when it is
+ * quoted in another currency or the amount cannot be determined.
  */
-export function exceedsSelfHostedThreshold(
+function exceedsThreshold(
   fields: Record<string, unknown>,
   threshold: { amount: number; ccy: string },
 ): boolean {
-  const quote =
-    typeof fields.quoteCcy === "string" ? fields.quoteCcy.toUpperCase() : "";
+  const quote = String(fields.quoteCcy ?? "").toUpperCase();
   if (quote !== threshold.ccy.toUpperCase()) return false;
-  let amount: string | null = null;
-  if (typeof fields.notionalQuote === "string" && fields.notionalQuote)
-    amount = fields.notionalQuote;
-  else if (
-    typeof fields.qty === "string" &&
-    typeof fields.price === "string" &&
-    fields.qty &&
-    fields.price
-  ) {
-    try {
-      amount = new Big(fields.qty).times(fields.price).toString();
-    } catch {
-      return false;
-    }
-  }
-  if (!amount) return false;
+  return txNotional(fields)?.gt(threshold.amount) ?? false;
+}
+
+/** notionalQuote, or qty × price when it is not set. */
+function txNotional(fields: Record<string, unknown>): Big | null {
+  const { notionalQuote, qty, price } = fields;
   try {
-    return new Big(amount).gt(threshold.amount);
+    if (typeof notionalQuote === "string" && notionalQuote)
+      return new Big(notionalQuote);
+    if (typeof qty === "string" && typeof price === "string")
+      return new Big(qty).times(price);
   } catch {
-    return false;
+    // not a decimal string
   }
+  return null;
 }
 
 export function validateExtras(
