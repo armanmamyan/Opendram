@@ -102,6 +102,7 @@ export function FirstRun({
     "GENERIC",
     "AM-2026",
     "EU-MICA-2026",
+    "GE-2026",
     "CUSTOM",
   ]);
   const [packMeta, setPackMeta] = useState<
@@ -110,6 +111,7 @@ export function FirstRun({
     GENERIC: { timezone: "UTC", quoteCcy: "USD" },
     "AM-2026": { timezone: "Asia/Yerevan", quoteCcy: "AMD" },
     "EU-MICA-2026": { timezone: "UTC", quoteCcy: "EUR" },
+    "GE-2026": { timezone: "Asia/Tbilisi", quoteCcy: "GEL" },
     CUSTOM: { timezone: "UTC", quoteCcy: "USD" },
   });
 
@@ -118,12 +120,14 @@ export function FirstRun({
     call("pack.list")
       .then((packs) => {
         if (cancelled || !packs.length) return;
-        // Keep AM-2026 easy to pick; GENERIC first as the new default.
+        // Keep jurisdiction packs easy to pick; GENERIC first as the new default.
         const ids = packs.map((p) => p.id);
+        const featured = new Set(["GENERIC", "AM-2026", "GE-2026"]);
         const ordered = [
           ...ids.filter((id) => id === "GENERIC"),
           ...ids.filter((id) => id === "AM-2026"),
-          ...ids.filter((id) => id !== "GENERIC" && id !== "AM-2026"),
+          ...ids.filter((id) => id === "GE-2026"),
+          ...ids.filter((id) => !featured.has(id)),
         ];
         setPackOptions(ordered);
         const meta: Record<string, { timezone?: string; quoteCcy?: string }> =

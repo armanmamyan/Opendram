@@ -42,6 +42,7 @@ export const hy: Record<MessageKey, string> = {
   "workspace.newLink": "Ստեղծել ևս մեկ հրավեր",
   "settings.pack.am": "Հայաստան (AM-2026)",
   "settings.pack.euMica": "ԵՄ MiCA (EU-MICA-2026)",
+  "settings.pack.ge": "Վրաստան (GE-2026)",
   "settings.pack.generic": "Ընդհանուր",
   "settings.pack.personal": "Իմ կարգավորումները",
   "subjects.transactionCount": "Գործարքներ՝ {count}",

@@ -43,6 +43,7 @@ export const ru: Record<MessageKey, string> = {
   "workspace.newLink": "Создать ещё одно приглашение",
   "settings.pack.am": "Армения (AM-2026)",
   "settings.pack.euMica": "ЕС MiCA (EU-MICA-2026)",
+  "settings.pack.ge": "Грузия (GE-2026)",
   "settings.pack.generic": "Общие требования",
   "settings.pack.personal": "Свои настройки",
   "subjects.transactionCount": "Сделки · {count}",

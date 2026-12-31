@@ -40,6 +40,7 @@ export const en = {
   "workspace.newLink": "Create another invitation",
   "settings.pack.am": "Armenia (AM-2026)",
   "settings.pack.euMica": "EU MiCA (EU-MICA-2026)",
+  "settings.pack.ge": "Georgia (GE-2026)",
   "settings.pack.generic": "General",
   "settings.pack.personal": "Custom",
   "subjects.transactionCount": "Transactions · {count}",
