@@ -1,10 +1,6 @@
 import { EngineError } from "../protocol/errors.ts";
-import {
-  AM_CASH_DESK_CAP_MINOR,
-  AM_VAT_RATE_BPS,
-  VAT_SERVICE_FEE_TYPES,
-  type FeeType,
-} from "../schema/enums.ts";
+import { VAT_SERVICE_FEE_TYPES, type FeeType } from "../schema/enums.ts";
+import type { PackResolved } from "../schema/pack.ts";
 
 /**
  * Mutable slice of a transaction the funding rules read and, for Armenia VAT
@@ -98,12 +94,16 @@ function requireGroup(
 }
 
 /**
- * Armenia pack defaults, then the closed rules for rails, fees, and FX.
- * Mutates `tx` only to fill omitted VAT flags. Does not touch rows that
- * never reach posting.
+ * Pack economics defaults (VAT, cash desk), then the closed rules for rails,
+ * fees, and FX. Mutates `tx` only to fill omitted VAT flags. Does not touch
+ * rows that never reach posting.
  */
-export function applyEconomicsRules(tx: EconomicsInput, packId: string): void {
-  if (packId === "AM-2026") {
+export function applyEconomicsRules(
+  tx: EconomicsInput,
+  pack: Pick<PackResolved, "id" | "rules">,
+): void {
+  const vatDefault = pack.rules?.economics?.vatRateBpsDefault;
+  if (vatDefault != null && vatDefault > 0) {
     const customerService =
       tx.feeSide === "charged_to_customer" &&
       tx.feeType != null &&
@@ -114,7 +114,7 @@ export function applyEconomicsRules(tx: EconomicsInput, packId: string): void {
       else if (caspPays) tx.vatApplicable = false;
     }
     if (tx.vatApplicable === true && tx.vatRateBps == null)
-      tx.vatRateBps = AM_VAT_RATE_BPS;
+      tx.vatRateBps = vatDefault;
   }
 
   requireGroup(tx, PROVIDED_CORE, "providedAsset");
@@ -182,16 +182,18 @@ export function applyEconomicsRules(tx: EconomicsInput, packId: string): void {
       throw new EngineError("REQUIRED", { field: "vatAmountMinor" });
   }
 
-  if (packId === "AM-2026" && tx.providedRail === "cash_desk") {
-    if (tx.providedAsset !== "AMD" || tx.providedDecimals !== 2)
+  const cashDesk = pack.rules?.economics?.cashDesk;
+  if (cashDesk && tx.providedRail === "cash_desk") {
+    const decimals = cashDesk.decimals ?? 2;
+    if (tx.providedAsset !== cashDesk.ccy || tx.providedDecimals !== decimals)
       throw new EngineError("VALIDATION", {
         field: "providedAsset",
-        detail: "cash desk on AM-2026 is AMD with 2 decimals",
+        detail: `cash desk on ${pack.id} is ${cashDesk.ccy} with ${decimals} decimals`,
       });
-    if ((tx.providedAmountMinor ?? 0) > AM_CASH_DESK_CAP_MINOR)
+    if ((tx.providedAmountMinor ?? 0) > cashDesk.capMinor)
       throw new EngineError("VALIDATION", {
         field: "providedAmountMinor",
-        detail: "cash desk cap is 300000.00 AMD",
+        detail: `cash desk cap is ${(cashDesk.capMinor / 10 ** decimals).toFixed(decimals)} ${cashDesk.ccy}`,
       });
   }
 

@@ -7,7 +7,7 @@ import { useOp } from "../../lib/store";
 import { useRouter } from "../../lib/router";
 import { TransactionForm } from "./TransactionForm";
 import { DealForm } from "./deal/DealForm";
-import { dealPrefillFromOrder } from "./deal/order-prefill";
+import { isDealOrder } from "./deal/order-prefill";
 
 /**
  * /transactions/new. Customer deals (buy, sell, exchange, consultancy) open
@@ -51,7 +51,7 @@ export function NewTransaction() {
     ledgerAsked ||
     sourcing ||
     (draft ? !draft.deal : false) ||
-    (order ? dealPrefillFromOrder(order.meta) === null : false);
+    (order ? !isDealOrder(order.meta) : false);
   if (!ledgerForm) return <DealForm draftId={draftId} />;
   return (
     <div>

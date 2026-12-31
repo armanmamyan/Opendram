@@ -8,6 +8,7 @@ import {
 } from "../schema/index.ts";
 import { EngineError } from "../protocol/errors.ts";
 import { newId } from "./ids.ts";
+import { checkRequired, validateExtras } from "./pack-apply.ts";
 import { stripUndefined } from "./subjects.ts";
 import { validate } from "./validate.ts";
 import type { Vault } from "./vault.ts";
@@ -131,6 +132,16 @@ export async function upsertWallet(
 
   const address = input.address.trim();
   const { body, id: _id, ...fields } = input;
+  validateExtras(
+    vault,
+    "wallet",
+    (fields as { extras?: unknown }).extras,
+    existing?.meta.extras,
+  );
+  checkRequired(vault, "wallet", {
+    ...fields,
+    extras: (fields as { extras?: unknown }).extras,
+  } as Record<string, unknown>);
   const base: Wallet = existing
     ? { ...existing.meta }
     : {

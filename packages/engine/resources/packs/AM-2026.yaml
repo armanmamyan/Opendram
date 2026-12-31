@@ -17,6 +17,32 @@ fields:
   tx.bookedAt: { visible: true, required: true, section: deal }
 labels: {}
 enums: {}
+rules:
+  regulator:
+    code: CBA
+    name: Central Bank of Armenia
+  referenceRate:
+    quoteCcy: AMD
+    source: cba_manual
+    requiredForQuoteCcys: [AMD]
+    label:
+      en: CBA calculation rate
+      hy: ԿԲ հաշվարկային փոխարժեք
+      ru: Расчётный курс ЦБ
+  economics:
+    vatRateBpsDefault: 2000
+    cashDesk:
+      ccy: AMD
+      capMinor: 30000000
+      decimals: 2
+    valuationCcys: [AMD, USD]
+  travelRule:
+    enabled: false
+    enforcement: warn
+  riskFormIds: [am-cdd-high-risk]
+  exports:
+    profile: cba
+    regulatorJson: cba-export.json
 exports:
   xlsx:
     subjects:

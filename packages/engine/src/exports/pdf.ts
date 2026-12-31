@@ -1,6 +1,7 @@
 import { createWriteStream, existsSync } from "node:fs";
 import path from "node:path";
 import PDFDocument from "pdfkit";
+import { packExportProfile } from "../schema/pack.ts";
 import { ensureDir } from "../vault/fs.ts";
 import type { Vault } from "../vault/vault.ts";
 import { BRAND_DIR, FONT_DIR } from "./assets.ts";
@@ -68,6 +69,7 @@ export async function exportPdf(
   const scope: ResolvedExportScope = exportScopeSchema.parse(rawScope ?? {});
   const data = collect(vault, scope);
   const locale = vault.config.locale;
+  const profile = packExportProfile(vault.state.pack);
   const copy = exportCopy(locale);
   await ensureDir(vault.paths.exportsDir);
   const file = path.join(
@@ -229,7 +231,7 @@ export async function exportPdf(
       doc,
       bottom(),
       copy.economics,
-      localizeColumns(economicsColumns(), copy),
+      localizeColumns(economicsColumns(profile), copy),
       data.transactions,
       (t) => t.status === "void",
     );
@@ -524,11 +526,16 @@ export function riskColumns(
 }
 
 /** Price, rails, and the fee split. Same values as the XLSX economics columns. */
-export function pdfEconomicsLabels(): string[] {
-  return economicsColumns().map((c) => c.label);
+export function pdfEconomicsLabels(
+  profile: "cba" | "generic" | "mica_rts" = "cba",
+): string[] {
+  return economicsColumns(profile).map((c) => c.label);
 }
 
-export function economicsColumns(): PdfColumn<ExportTx>[] {
+export function economicsColumns(
+  profile: "cba" | "generic" | "mica_rts" = "cba",
+): PdfColumn<ExportTx>[] {
+  const rateLabel = profile === "cba" ? "cba_rate" : "ref_rate";
   return [
     { label: "#", w: 28, align: "right", value: (t) => t.localNo },
     { label: "price", w: 56, align: "right", value: (t) => t.price ?? "—" },
@@ -541,7 +548,7 @@ export function economicsColumns(): PdfColumn<ExportTx>[] {
     { label: "settlement", w: 52, value: (t) => t.settlement },
     { label: "network", w: 44, value: (t) => t.network ?? "—" },
     {
-      label: "cba_rate",
+      label: rateLabel,
       w: 52,
       align: "right",
       value: (t) => t.calcRateNum ?? "—",

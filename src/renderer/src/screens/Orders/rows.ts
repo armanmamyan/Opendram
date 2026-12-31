@@ -44,6 +44,17 @@ export function toServiceInput(s: ServiceDraft): OrderServiceInput {
   return { name: s.name.trim(), price: s.price.trim() || null };
 }
 
+/**
+ * The currency an order is quoted in: what the user typed, else the active
+ * pack's (null = not typed yet, so it follows a pack that loads later).
+ */
+export function orderQuoteCcy(
+  typed: string | null,
+  pack: { quoteCcy: string } | null | undefined,
+): string {
+  return typed ?? pack?.quoteCcy.toUpperCase() ?? "USD";
+}
+
 /** Sides whose terms are kept as rows; transfers stay single-asset. */
 export function usesRows(side: OrderSide) {
   return side !== "transfer_in" && side !== "transfer_out";

@@ -116,7 +116,7 @@ export async function createOrder(
       detail: input.subjectId,
     });
   const now = vault.now();
-  const quoteCcy = input.quoteCcy.toUpperCase();
+  const quoteCcy = (input.quoteCcy ?? vault.state.pack.quoteCcy).toUpperCase();
   const multi = hasOrderRows(input) || input.side === "consultancy";
   const rows = multi
     ? storedRows(input.side, {

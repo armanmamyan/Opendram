@@ -11,6 +11,7 @@ import {
   type DealMovement,
   type DealTotals,
 } from "../schema/deal.ts";
+import { packVatRateBpsDefault, type PackRules } from "../schema/pack.ts";
 
 /**
  * The one deal calculation, shared by the live preview (renderer), draft
@@ -45,9 +46,15 @@ export interface DealCalculation {
   issues: DealIssue[];
 }
 
-/** VAT default per pack: 20 % on AM-2026, none elsewhere. */
-export function dealDefaultVatRateBps(packId: string): number {
-  return packId === "AM-2026" ? AM_VAT_RATE_BPS : 0;
+/**
+ * VAT default from pack economics rules. A pack id string is accepted for
+ * fixtures that have not loaded a pack yet (AM-2026 → 20 %, else 0).
+ */
+export function dealDefaultVatRateBps(
+  pack: string | { rules?: PackRules },
+): number {
+  if (typeof pack === "string") return pack === "AM-2026" ? AM_VAT_RATE_BPS : 0;
+  return packVatRateBpsDefault(pack);
 }
 
 /** "11200000.50" (major units) → 1120000050. Null when not a decimal string. */

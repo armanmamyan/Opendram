@@ -95,12 +95,25 @@ export function scoreRiskForm(
 
 // ---- forms --------------------------------------------------------------------
 
+/** Built-in forms the active pack opts into via `rules.riskFormIds`. */
+function shippedRiskFormsForPack(vault: Vault): RiskForm[] {
+  const ids = vault.state.pack.rules?.riskFormIds;
+  // Packs that omit riskFormIds keep the historical Armenia built-in list so
+  // older snapshots without a rules block still score customers.
+  const allow =
+    ids === undefined
+      ? new Set(DEFAULT_RISK_FORMS.map((f) => f.id))
+      : new Set(ids);
+  return DEFAULT_RISK_FORMS.filter((f) => allow.has(f.id));
+}
+
 export function listRiskForms(
   vault: Vault,
   q: { appliesTo?: RiskFormTarget; includeArchived?: boolean } = {},
 ): RiskFormListItem[] {
   const out = new Map<string, RiskFormListItem>();
-  for (const f of DEFAULT_RISK_FORMS) out.set(f.id, { ...f, builtIn: true });
+  for (const f of shippedRiskFormsForPack(vault))
+    out.set(f.id, { ...f, builtIn: true });
   for (const f of vault.state.riskForms.values())
     out.set(f.id, { ...f, builtIn: false });
   return [...out.values()]
@@ -115,8 +128,12 @@ export function listRiskForms(
 export function getRiskForm(vault: Vault, id: string): RiskFormListItem {
   const stored = vault.state.riskForms.get(id);
   if (stored) return { ...stored, builtIn: false };
-  const shipped = DEFAULT_RISK_FORMS.find((f) => f.id === id);
+  const shipped = shippedRiskFormsForPack(vault).find((f) => f.id === id);
   if (shipped) return { ...shipped, builtIn: true };
+  // Still allow fetching a known built-in by id when editing / importing,
+  // even if the active pack does not list it.
+  const anyShipped = DEFAULT_RISK_FORMS.find((f) => f.id === id);
+  if (anyShipped) return { ...anyShipped, builtIn: true };
   throw new EngineError("NOT_FOUND", { field: "formId", detail: id });
 }
 

@@ -1,14 +1,12 @@
+import { useRef } from "react";
 import { useI18n } from "@apollo/kit";
-import {
-  DEAL_TYPES,
-  DEAL_VALUATION_CCYS,
-  type DealType,
-} from "@apollo/engine/deal";
+import { DEAL_TYPES, type DealType } from "@apollo/engine/deal";
 import { Input } from "../../../components/controls";
 import { enumLabel } from "../../../i18n";
 import { TxSection } from "../form/TxSection";
 import { DealChoice } from "./DealChoice";
 import { DealField } from "./DealField";
+import { valuationCcyOptions } from "./deal-ccy";
 import { fieldA11y, fieldDomId, type DealFormApi } from "./deal-form";
 
 /** Step 2: id, type, valuation currency and dates. */
@@ -16,14 +14,20 @@ export function DealTerms({
   api,
   lockType,
   onType,
+  valuationCcys,
 }: {
   api: DealFormApi;
   /** An adjustment keeps the type of the row it corrects. */
   lockType: boolean;
   onType: (type: DealType) => void;
+  /** From pack.rules.economics.valuationCcys when set. */
+  valuationCcys?: readonly string[];
 }) {
   const { t } = useI18n();
   const { f, set, errFor, locale } = api;
+  // The currency the deal opened with stays on offer after another is picked.
+  const openedCcy = useRef(f.valuationCcy).current;
+  const ccys = valuationCcyOptions(valuationCcys, [openedCcy, f.valuationCcy]);
   const bookedErr = errFor("bookedAt");
   const dueErr = errFor("deal.dueAt");
   const endedErr = errFor("endedAt");
@@ -52,7 +56,7 @@ export function DealTerms({
           id={fieldDomId("deal.valuationCcy")}
           label={t("deal.valuationCcy")}
           value={f.valuationCcy}
-          options={DEAL_VALUATION_CCYS.map((c) => ({ value: c, label: c }))}
+          options={ccys.map((c) => ({ value: c, label: c }))}
           onChange={(v) => set("valuationCcy", v)}
         />
       </DealField>

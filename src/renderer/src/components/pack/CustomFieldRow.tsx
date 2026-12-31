@@ -3,7 +3,11 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Field } from "../bits";
 import { Input, SelectField, SelectOption } from "../controls";
-import { keyFromLabel, type CustomFieldDraft } from "./pack-catalog";
+import {
+  entityFromValue,
+  keyFromLabel,
+  type CustomFieldDraft,
+} from "./pack-catalog";
 
 const TYPES = ["string", "decimal", "date", "boolean", "enum"] as const;
 
@@ -11,12 +15,14 @@ export function CustomFieldRow({
   draft,
   subjectLabel,
   transactionLabel,
+  walletLabel,
   onChange,
   onRemove,
 }: {
   draft: CustomFieldDraft;
   subjectLabel: string;
   transactionLabel: string;
+  walletLabel: string;
   onChange: (next: CustomFieldDraft) => void;
   onRemove: () => void;
 }) {
@@ -67,15 +73,13 @@ export function CustomFieldRow({
             id={`${draft.id}-entity`}
             value={draft.entity}
             onValueChange={(value) =>
-              onChange({
-                ...draft,
-                entity: value === "tx" ? "tx" : "subject",
-              })
+              onChange({ ...draft, entity: entityFromValue(value) })
             }
             className="border-input bg-background h-8 w-full rounded-md border px-2 text-sm"
           >
             <SelectOption value="subject">{subjectLabel}</SelectOption>
             <SelectOption value="tx">{transactionLabel}</SelectOption>
+            <SelectOption value="wallet">{walletLabel}</SelectOption>
           </SelectField>
         </Field>
         <Field label={t("settings.pack.type")} htmlFor={`${draft.id}-type`}>

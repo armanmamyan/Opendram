@@ -131,3 +131,79 @@ test("non-stablecoin rows stay free of rate keys", async () => {
     assert.equal("network" in row, false);
   });
 });
+
+test("rates are kept per quote currency across a pack switch", async () => {
+  await withVault(async ({ engine, vaultPath }) => {
+    const q = { date: "2026-09-02", asset: "USDT" };
+    const lookup = async () =>
+      unwrap(await engine.invoke("rates.lookup", q)).entry;
+    const list = async () =>
+      unwrap(await engine.invoke("rates.list", undefined)).map((r) => [
+        r.quote,
+        r.rate,
+      ]);
+    await recordRate(engine, q.asset, q.date, "386.40");
+
+    unwrap(await engine.invoke("pack.set", { id: "GENERIC" }));
+    assert.equal(await lookup(), null, "an AMD rate is not a USD rate");
+    assert.equal(
+      unwrap(await engine.invoke("rates.lookup", { ...q, date: "2026-09-03" }))
+        .entry,
+      null,
+      "nor through the stale fallback",
+    );
+    assert.deepEqual(await list(), []);
+    assert.deepEqual(unwrap(await engine.invoke("rates.remove", q)), {
+      removed: false,
+    });
+    await recordRate(engine, q.asset, q.date, "1.01");
+    assert.equal((await lookup())?.rate, "1.01");
+
+    unwrap(await engine.invoke("vault.open", { path: vaultPath }));
+    assert.deepEqual(await list(), [["USD", "1.01"]]);
+    unwrap(await engine.invoke("rates.remove", q));
+
+    unwrap(await engine.invoke("pack.set", { id: "AM-2026" }));
+    unwrap(await engine.invoke("vault.open", { path: vaultPath }));
+    assert.deepEqual(await list(), [["AMD", "386.40"]]);
+  });
+});
+
+test("a deal draft drops a reference rate from another pack's currency", async () => {
+  await withVault(async ({ engine }) => {
+    const { person } = await personAndWallets(engine);
+    await recordRate(engine, "USDT", "2026-09-02", "386.40");
+    const movement = {
+      id: "m1",
+      asset: "USDT",
+      network: "tron",
+      qty: "10",
+      rate: "2.72",
+    };
+    const draft = unwrap(
+      await engine.invoke("tx.draft.save", {
+        tx: txInput({
+          primarySubjectId: person.meta.id,
+          deal: {
+            version: 1,
+            type: "sell",
+            valuationCcy: "AMD",
+            gives: [movement],
+          },
+        }),
+      }),
+    );
+    assert.equal(draft.deal?.gives[0]?.referenceRate?.quote, "AMD");
+    unwrap(await engine.invoke("pack.set", { id: "GENERIC" }));
+    const again = unwrap(
+      await engine.invoke("tx.draft.save", {
+        tx: txInput({
+          id: draft.id,
+          primarySubjectId: person.meta.id,
+          deal: draft.deal,
+        }),
+      }),
+    );
+    assert.equal(again.deal?.gives[0]?.referenceRate ?? null, null);
+  });
+});

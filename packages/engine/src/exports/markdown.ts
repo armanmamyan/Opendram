@@ -1,4 +1,5 @@
 import path from "node:path";
+import { packExportProfile, packRegulatorJsonName } from "../schema/pack.ts";
 import { ensureDir, writeAtomic } from "../vault/fs.ts";
 import type { Vault } from "../vault/vault.ts";
 import { buildCbaExportObject } from "./cba.ts";
@@ -17,6 +18,8 @@ export async function exportMarkdown(
 ): Promise<ExportResult> {
   const scope: ResolvedExportScope = exportScopeSchema.parse(rawScope ?? {});
   const data = collect(vault, scope);
+  const profile = packExportProfile(vault.state.pack);
+  const jsonName = packRegulatorJsonName(vault.state.pack);
   const dir = path.join(
     vault.paths.exportsDir,
     `casp-vault-${stamp(data.generatedAt)}-md`,
@@ -26,10 +29,14 @@ export async function exportMarkdown(
   const header = `# ${data.org.displayName}\n\nGenerated ${data.generatedAtUtc}. Scope: ${scope.from ?? "…"} → ${scope.to ?? "…"}${scope.subjectId ? ` · subject ${scope.subjectId}` : ""}.\n\n`;
 
   const m = data.manifest;
+  const manifestTitle =
+    profile === "cba"
+      ? "CBA manifest (CASP_LEDGER_DIRECTIONAL §14)"
+      : "Ledger manifest";
   await writeAtomic(
     path.join(dir, "README.md"),
     header +
-      `CBA manifest (CASP_LEDGER_DIRECTIONAL §14):\n\n` +
+      `${manifestTitle}:\n\n` +
       `| Key | Value |\n|---|---|\n` +
       `| casp_id | ${m.caspId} |\n` +
       `| org_legal_name | ${m.orgLegalName} |\n` +
@@ -40,12 +47,12 @@ export async function exportMarkdown(
       `| include_seed | ${m.includeSeed} |\n` +
       `| pack | ${m.packId} v${m.packVersion} |\n\n` +
       `| Table | Rows |\n|---|---|\n| Subjects | ${data.subjects.length} |\n| Wallets | ${data.wallets.length} |\n| Transactions | ${data.transactions.length} |\n| Links | ${data.subjectWallets.length + data.subjectTxs.length + data.walletTxs.length} |\n\n` +
-      `Machine-readable form: [cba-export.json](cba-export.json).\n`,
+      `Machine-readable form: [${jsonName}](${jsonName}).\n`,
   );
 
   await writeAtomic(
-    path.join(dir, "cba-export.json"),
-    JSON.stringify(buildCbaExportObject(data), null, 2) + "\n",
+    path.join(dir, jsonName),
+    JSON.stringify(buildCbaExportObject(data, { profile }), null, 2) + "\n",
   );
 
   await writeAtomic(
@@ -153,7 +160,7 @@ export async function exportMarkdown(
           "ccy",
           "notional",
           "network",
-          "cba_rate",
+          profile === "cba" ? "cba_rate" : "ref_rate",
           "tx_rate",
           "settlement",
           "fee_minor",

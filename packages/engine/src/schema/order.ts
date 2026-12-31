@@ -183,8 +183,11 @@ export const orderCreateSchema = z
     asset: z.string().trim().min(1).optional(),
     network: z.string().trim().min(1).nullable().default(null),
     qty: positiveQty.optional(),
-    /** The valuation currency for multi-row orders (AMD or USD to match a deal). */
-    quoteCcy: z.string().length(3).default("AMD"),
+    /**
+     * The valuation currency for multi-row orders (matches the deal's).
+     * Omitted: the active pack's quote currency.
+     */
+    quoteCcy: z.string().length(3).optional(),
     quotedRate: positiveRate.nullable().default(null),
     ...rowsShape,
     dueAt: isoDate.nullable().default(null),

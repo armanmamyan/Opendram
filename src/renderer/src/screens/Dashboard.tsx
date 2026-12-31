@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { AlertTriangle, Plus, UserPlus } from "lucide-react";
 import { call } from "../lib/casp";
 import { useApp, useOp } from "../lib/store";
+import { useRefRateText } from "../lib/useRefRateText";
 import { Link, useRouter } from "../lib/router";
 import { EmptyState, useLocale } from "../components/bits";
 import { dictionaries } from "../i18n";
@@ -15,6 +16,7 @@ export function Dashboard() {
   const locale = useLocale();
   const labels = dictionaries[locale];
   const { vault, naming, workspace } = useApp();
+  const rateText = useRefRateText();
   const { navigate } = useRouter();
   const { data } = useOp(() => call("dashboard.stats"), []);
   const { data: rates } = useOp(() => call("rates.today"), []);
@@ -106,18 +108,18 @@ export function Dashboard() {
         >
           <span className="flex items-start gap-2">
             <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
-            {t("rates.missingBanner", { assets: rates.missing.join(", ") })}
+            {rateText("rates.missingBanner", {
+              assets: rates.missing.join(", "),
+            })}
           </span>
           <Button
             size="sm"
             variant="outline"
             onClick={() => navigate("/rates")}
           >
-            {t(
-              !workspace || workspace.profile.role === "owner"
-                ? "rates.enter"
-                : "rates.title",
-            )}
+            {!workspace || workspace.profile.role === "owner"
+              ? t("rates.enter")
+              : rateText("rates.title")}
           </Button>
         </div>
       ) : null}

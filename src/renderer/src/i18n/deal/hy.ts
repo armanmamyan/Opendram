@@ -63,10 +63,14 @@ export const dealHy: Record<keyof typeof dealEn, string> = {
   "deal.rate": "Համաձայնեցված փոխարժեք ({ccy})",
   "deal.rateShort": "Համաձայնեցված փոխարժեք",
   "deal.value": "Արժեք",
-  "deal.refRate": "ԿԲ փոխարժեք {rate} AMD · {date}",
-  "deal.refRateStale": "ԿԲ փոխարժեք {rate} AMD՝ {date}, վերջին գրանցվածը",
+  "deal.refRate": "ԿԲ փոխարժեք {rate} {ccy} · {date}",
+  "deal.refRate.any": "{label}՝ {rate} {ccy} · {date}",
+  "deal.refRateStale": "ԿԲ փոխարժեք {rate} {ccy}՝ {date}, վերջին գրանցվածը",
+  "deal.refRateStale.any": "{label}՝ {rate} {ccy}, {date}, վերջին գրանցվածը",
   "deal.refRateMissing":
     "{asset}-ի համար այս ամսաթվով ԿԲ փոխարժեք գրանցված չէ։",
+  "deal.refRateMissing.any":
+    "{label}՝ {asset}-ի համար այս ամսաթվով գրանցված չէ։",
   "deal.destination": "Նպատակակետ",
   "deal.destWallet": "Դրամապանակ",
   "deal.destAddress": "Դրամապանակի հասցե",
@@ -152,16 +156,19 @@ export const dealHy: Record<keyof typeof dealEn, string> = {
   "deal.issue.tooLarge": "Գումարը չափազանց մեծ է։",
   "deal.issue.invalid": "Ստուգեք այս արժեքը։",
   "deal.issue.cashAmd":
-    "Դրամարկղն ընդունում է միայն AMD։ Գնահատեք գործարքը AMD-ով կամ ընտրեք այլ եղանակ։",
+    "Դրամարկղն ընդունում է միայն {ccy}։ Գնահատեք գործարքը {ccy}-ով կամ ընտրեք այլ եղանակ։",
   "deal.issue.cashCap": "Դրամարկղի սահմանաչափը {cap} է։ Ընտրեք այլ եղանակ։",
   "deal.issue.cbaRate":
     "Ստեղծելուց առաջ գրանցեք այս ակտիվի և ամսաթվի ԿԲ փոխարժեքը։",
+  "deal.issue.cbaRate.any":
+    "{label}՝ ստեղծելուց առաջ գրանցեք այս ակտիվի և ամսաթվի փոխարժեքը։",
   "deal.list.more": "+{n} ևս",
   "deal.detail.movements": "Շարժեր",
   "deal.detail.customer": "Հաճախորդը գրանցման պահին",
   "deal.detail.kycAtPosting": "KYC գրանցման պահին",
   "deal.detail.fiat": "Վճարում",
   "deal.detail.refRate": "ԿԲ փոխարժեք",
+  "deal.detail.refRate.any": "{label}",
   "deal.detail.document": "Հանձնարարական և ստորագրություն",
   "deal.detail.exported": "Արտահանումներ՝ {count}",
   "deal.detail.signedAt": "Նշվել է {when}, {by}",

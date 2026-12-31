@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
 import path from "node:path";
 import ExcelJS from "exceljs";
-import { packLabel } from "../schema/pack.ts";
+import { packExportProfile, packLabel } from "../schema/pack.ts";
 import { ensureDir } from "../vault/fs.ts";
 import type { Vault } from "../vault/vault.ts";
 import { BRAND_DIR } from "./assets.ts";
@@ -41,14 +41,20 @@ export async function exportXlsx(
 ): Promise<ExportResult> {
   const scope: ResolvedExportScope = exportScopeSchema.parse(rawScope ?? {});
   const data = collect(vault, scope);
+  const pack = vault.state.pack;
+  const profile = packExportProfile(pack);
+  const cbaProfile = profile === "cba";
   const wb = new ExcelJS.Workbook();
   wb.creator = "Open Dram";
   wb.created = new Date();
   wb.title = `${data.org.displayName} — Ledger export`;
-  wb.subject = "CASP ledger export (CBA §14 manifest included)";
+  wb.subject = cbaProfile
+    ? "CASP ledger export (CBA §14 manifest included)"
+    : "CASP ledger export";
 
-  const pack = vault.state.pack;
   const locale = vault.config.locale;
+  const rateNumHeader = cbaProfile ? "cbaRateNum" : "rateNum";
+  const rateDateHeader = cbaProfile ? "cbaRateDate" : "rateDate";
   const headerFor = (key: string): string => {
     const label = packLabel(pack, key, locale);
     return label === key ? key : label;
@@ -124,10 +130,16 @@ export async function exportXlsx(
       base.push({ header: label, key: colKey, width: 20 });
       covered.add(colKey);
     }
-    for (const req of CBA_REQUIRED[entity]) {
-      if (covered.has(req.key)) continue;
-      base.push({ header: headerFor(req.key), key: req.key, width: req.width });
-      covered.add(req.key);
+    if (cbaProfile) {
+      for (const req of CBA_REQUIRED[entity]) {
+        if (covered.has(req.key)) continue;
+        base.push({
+          header: headerFor(req.key),
+          key: req.key,
+          width: req.width,
+        });
+        covered.add(req.key);
+      }
     }
     return base;
   };
@@ -221,8 +233,8 @@ export async function exportXlsx(
     { header: "fxRateNum", key: "fxRateNum", width: 14 },
     { header: "fxSource", key: "fxSource", width: 12 },
     { header: "network", key: "network", width: 12 },
-    { header: "cbaRateNum", key: "calcRateNum", width: 12 },
-    { header: "cbaRateDate", key: "calcRateDate", width: 12 },
+    { header: rateNumHeader, key: "calcRateNum", width: 12 },
+    { header: rateDateHeader, key: "calcRateDate", width: 12 },
     { header: "txRateNum", key: "txRateNum", width: 12 },
     { header: "sourceOfFunds", key: "sourceOfFunds", width: 14 },
     { header: "settlement", key: "settlement", width: 10 },
@@ -428,7 +440,7 @@ export async function exportXlsx(
     { header: "qty", key: "qty", width: 14 },
     { header: "quoteCcy", key: "quoteCcy", width: 8 },
     { header: "quotedRate", key: "quotedRate", width: 12 },
-    { header: "cbaRateNum", key: "calcRateNum", width: 12 },
+    { header: rateNumHeader, key: "calcRateNum", width: 12 },
     { header: "status", key: "status", width: 11 },
     { header: "sourcingTxIds", key: "sourcingText", width: 40 },
     { header: "fulfilmentTxId", key: "fulfilmentTxId", width: 34 },

@@ -25,7 +25,8 @@ import { fiatFlow, minorToMajor } from "./calc.ts";
  *   Exchange: asset/qty = gives[0] (what the customer gives) and
  *   assetOut/qtyOut = receives[0] (what the customer receives).
  * - price = the primary agreed rate; txRateNum = the same rate when the deal
- *   is valued in AMD (txRateNum is AMD per unit), else unset.
+ *   is valued in a pack reference-rate currency (txRateNum is quote per unit),
+ *   else unset.
  * - notionalQuote = gross value in major units (for exchange: the value the
  *   customer gives), never the sum of both exchange sides.
  * - fromWalletId = primary sourceWalletId; toWalletId = the wallet the
@@ -35,7 +36,7 @@ import { fiatFlow, minorToMajor } from "./calc.ts";
  *   mirrored into *AmountMinor (18-decimal assets overflow safe integers).
  * - Total compensation mirrors into the fee block (commission charged to the
  *   customer) and VAT into vat*, so applyEconomicsRules keeps enforcing source
- *   of funds for fiat-in rails, the AM-2026 cash-desk cap and fee/VAT groups.
+ *   of funds for fiat-in rails, the pack cash-desk cap and fee/VAT groups.
  *
  * Consultancy has no crypto asset. Its row mirrors like a fee row: asset =
  * the valuation currency, qty = "0", price/notionalQuote null and kind
@@ -130,6 +131,7 @@ export function primaryMovement(deal: Deal): DealMovement | null {
 export function dealLedgerFields(
   deal: Deal,
   totals: DealTotals,
+  opts: { rateQuoteCcys?: readonly string[] } = {},
 ): DealLedgerFields {
   const ccy = deal.valuationCcy;
   const primary = primaryMovement(deal);
@@ -144,6 +146,9 @@ export function dealLedgerFields(
   const qty = primary?.qty && primary.qty !== "" ? primary.qty : "0";
   const deliveredTo = deal.type === "exchange" ? out : primary;
   const charged = totals.compensationMinor > 0;
+  const rateQuoteCcys = (opts.rateQuoteCcys ?? ["AMD"]).map((c) =>
+    c.toUpperCase(),
+  );
 
   return {
     direction: deal.type,
@@ -155,7 +160,9 @@ export function dealLedgerFields(
     price: primary?.rate ?? null,
     quoteCcy: ccy,
     notionalQuote: consultancy ? null : minorToMajor(totals.grossMinor),
-    txRateNum: ccy === "AMD" ? (primary?.rate ?? null) : null,
+    txRateNum: rateQuoteCcys.includes(ccy.toUpperCase())
+      ? (primary?.rate ?? null)
+      : null,
     network: primary?.network.trim() ? primary.network : null,
     fromWalletId: primary?.sourceWalletId ?? null,
     toWalletId: deliveredTo?.destination?.walletId ?? null,

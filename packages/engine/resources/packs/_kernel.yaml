@@ -9,7 +9,41 @@ defaults:
   subject.residency: unknown
   subject.nationality: unknown
   subject.docCountry: unknown
-fields: {}
+# Which kind of subject a built-in field belongs to. Any pack or override that
+# makes one of these required inherits the kinds.
+fields:
+  subject.firstName:
+    {
+      visible: true,
+      required: false,
+      section: identity,
+      kinds: [natural_person],
+    }
+  subject.lastName:
+    {
+      visible: true,
+      required: false,
+      section: identity,
+      kinds: [natural_person],
+    }
+  subject.patronymic:
+    {
+      visible: true,
+      required: false,
+      section: identity,
+      kinds: [natural_person],
+    }
+  subject.dob:
+    {
+      visible: true,
+      required: false,
+      section: identity,
+      kinds: [natural_person],
+    }
+  subject.legalName:
+    { visible: true, required: false, section: identity, kinds: [legal_entity] }
+  subject.registrationNumber:
+    { visible: true, required: false, section: identity, kinds: [legal_entity] }
 labels:
   subject: { en: Subject, hy: Հաճախորդ, ru: Клиент }
   subjects: { en: Subjects, hy: Հաճախորդներ, ru: Клиенты }

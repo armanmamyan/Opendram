@@ -10,7 +10,13 @@ import {
 } from "../schema/index.ts";
 import { EngineError } from "../protocol/errors.ts";
 import { newId } from "./ids.ts";
-import { checkRequired, packDefaults, validateExtras } from "./pack-apply.ts";
+import type { PackWriteWarning } from "../schema/pack.ts";
+import {
+  checkRequired,
+  collectPackWarnings,
+  packDefaults,
+  validateExtras,
+} from "./pack-apply.ts";
 import { validate } from "./validate.ts";
 import type { Vault } from "./vault.ts";
 
@@ -117,7 +123,7 @@ export function getSubject(
 export async function upsertSubject(
   vault: Vault,
   raw: unknown,
-): Promise<SubjectRecord> {
+): Promise<SubjectRecord & { packWarnings?: PackWriteWarning[] }> {
   vault.assertWritable();
   const input: SubjectInput = validate(subjectInputSchema, raw);
   const now = vault.now();
@@ -217,7 +223,12 @@ export async function upsertSubject(
       kycStatus: meta.kycStatus,
     },
   );
-  return rec;
+  const packWarnings = collectPackWarnings(
+    vault,
+    "subject",
+    meta as unknown as Record<string, unknown>,
+  );
+  return packWarnings.length ? { ...rec, packWarnings } : rec;
 }
 
 /** Soft delete: status closed + deletedAt. Hard delete only with zero transactions. */
