@@ -12,6 +12,7 @@ import type {
  * `window.casp.invoke(op, payload)` door so the renderer has one API.
  * Kept free of Node/Electron imports so both sides can import this file.
  */
+import type { AiChatPatch, AiOps, AiProvider } from "./ai.ts";
 import type { ShortcutOverrides } from "./shortcuts.ts";
 import type { EngineFailure } from "@apollo/engine/protocol";
 import type { KytView } from "@apollo/engine";
@@ -140,7 +141,7 @@ export interface RecentVault {
   };
 }
 
-export interface HostOps {
+export interface HostOps extends AiOps {
   "host.info": { payload: void; result: HostInfo };
   "host.settings.get": { payload: void; result: HostSettings };
   "host.settings.set": { payload: Partial<HostSettings>; result: HostSettings };
@@ -335,6 +336,7 @@ export const HOST_OP_PREFIXES = [
   "hosted.heartbeat",
   "update.",
   "kyc.sumsub.",
+  "ai.",
 ] as const;
 
 export function isHostOp(op: string): op is HostOpName {
@@ -351,6 +353,8 @@ export type HostEvent =
       event: "update.changed";
       data: { state: UpdateState; version: string | null; percent?: number };
     }
+  | { event: "ai.providers"; data: AiProvider[] }
+  | { event: "ai.chat"; data: { chatId: string; patch: AiChatPatch } }
   | { event: "deeplink.workspace"; data: null }
   | { event: "deeplink.open"; data: { path: string } }
   | { event: "menu"; data: { command: string } };

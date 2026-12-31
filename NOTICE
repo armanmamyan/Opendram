@@ -45,5 +45,22 @@ This product includes third-party material under its own license:
     TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
     SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
+  * T3 Code
+    (design of the Providers page and the way chat drives provider tools in
+     src/main/ai; logo paths in
+     src/renderer/src/components/ai/provider-logos.ts)
+    Copyright (c) 2026 T3 Tools Inc.
+    Licensed under the MIT License (https://github.com/pingdotgg/t3code).
+    The MIT License text above applies.
+
+  * @lobehub/icons-static-svg
+    (Grok logo path in src/renderer/src/components/ai/provider-logos.ts)
+    Copyright (c) 2023 LobeHub
+    Licensed under the MIT License (https://github.com/lobehub/lobe-icons).
+    The MIT License text above applies.
+
+  Product names and logos of AI providers are trademarks of their owners and
+  are used only to identify them.
+
 npm dependencies installed by `yarn install` are distributed under their
 own licenses and are not part of this repository.

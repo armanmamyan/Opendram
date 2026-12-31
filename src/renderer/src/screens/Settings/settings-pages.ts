@@ -8,6 +8,7 @@ export type SettingsPageId =
   | "general"
   | "shortcuts"
   | "account"
+  | "providers"
   | "organization"
   | "compliance"
   | "jurisdiction"
@@ -63,6 +64,12 @@ export function useSettingsGroups(): SettingsGroup[] {
         ...page(true, "general", t("settings.general")),
         ...page(true, "shortcuts", t("shortcuts.title"), t("shortcuts.hint")),
         ...page(access.showAccount, "account", t("settings.account")),
+        ...page(
+          true,
+          "providers",
+          t("settings.providers"),
+          t("ai.providers.hint"),
+        ),
       ],
     },
     {
@@ -102,6 +109,7 @@ const SECTION_PAGES: Record<string, SettingsPageId[]> = {
   privacy: ["general"],
   "keyboard-shortcuts": ["shortcuts"],
   account: ["account"],
+  providers: ["providers"],
   "desk-role": ["account"],
   team: ["account", "vault"],
   company: ["organization"],

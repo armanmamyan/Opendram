@@ -732,6 +732,31 @@ textarea {
     justify-content: space-between;
   }
 }
+/* Providers: a list beside the selected provider, stacked when narrow. */
+.settings-layout[data-page="providers"] {
+  max-width: 1144px;
+}
+.providers-card {
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.providers-list {
+  border-bottom: 1px solid var(--border);
+}
+@container (min-width: 860px) {
+  .settings-layout[data-page="providers"] {
+    grid-template-columns: 184px minmax(0, 920px);
+  }
+  .providers-card {
+    display: grid;
+    grid-template-columns: minmax(250px, 320px) minmax(0, 1fr);
+  }
+  .providers-list {
+    border-right: 1px solid var(--border);
+    border-bottom: 0;
+  }
+}
 .settings-page .desktop-page-header p {
   font-size: 13px;
 }
@@ -1024,4 +1049,91 @@ textarea {
   .order-queue .order-next {
     right: auto;
   }
+}
+/* Chat: conversations beside the open one; each side scrolls alone. */
+.chat-layout {
+  display: flex;
+  height: 100%;
+  min-height: 0;
+}
+.chat-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 228px;
+  flex-shrink: 0;
+  overflow-y: auto;
+  padding: 12px 10px;
+  border-right: 1px solid var(--border);
+}
+.chat-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  overflow-y: auto;
+}
+.chat-markdown {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  font-size: 14px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.chat-markdown > p {
+  white-space: pre-wrap;
+}
+.chat-markdown > [role="heading"] {
+  margin-top: 6px;
+  font-weight: 600;
+}
+.chat-markdown :is(ul, ol) {
+  display: grid;
+  gap: 4px;
+  padding-left: 22px;
+}
+.chat-markdown ul {
+  list-style: disc;
+}
+.chat-markdown ol {
+  list-style: decimal;
+}
+.chat-markdown pre {
+  overflow-x: auto;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--muted);
+  font-size: 12px;
+}
+.chat-markdown blockquote {
+  padding-left: 12px;
+  border-left: 2px solid var(--border);
+  color: var(--muted-foreground);
+  white-space: pre-wrap;
+}
+.chat-markdown hr {
+  border-color: var(--border);
+}
+.chat-markdown table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.chat-markdown :is(th, td) {
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+.chat-markdown th {
+  font-weight: 600;
+}
+/* The frame around the message box shows focus for it. */
+textarea.chat-input,
+textarea.chat-input:focus-visible {
+  border: 0;
+  background: transparent;
+  box-shadow: none;
 }

@@ -6,6 +6,7 @@ import {
   Coins,
   Files,
   House,
+  MessageSquare,
   Search,
   ClipboardList,
   Settings,
@@ -25,6 +26,7 @@ import { UpdateNotice } from "../components/UpdateNotice";
 
 const pages = [
   ["/", "dashboard", House],
+  ["/chat", "chat", MessageSquare],
   ["/subjects", "subjects", Users],
   ["/wallets", "wallets", Wallet],
   ["/transactions", "transactions", ArrowLeftRight],

@@ -1,3 +1,4 @@
+import { aiRu } from "./ai/ru";
 import { kycRu } from "./kyc/ru";
 import { opsRu } from "./ops/ru";
 import { dealRu } from "./deal/ru";
@@ -1087,5 +1088,6 @@ export const ru: Record<MessageKey, string> = {
   ...kycRu,
   ...opsRu,
   ...dealRu,
+  ...aiRu,
   "deeplink.opened": "Хранилище открыто по ссылке.",
 };

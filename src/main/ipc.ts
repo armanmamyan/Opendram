@@ -31,6 +31,8 @@ import type { Telemetry } from "./telemetry.ts";
 import type { FunnelStep } from "../shared/telemetry.ts";
 import type { VaultStat } from "@apollo/engine";
 import { api } from "./api.ts";
+import { AiError } from "./ai/errors.ts";
+import { handleAiOp, isAiOp, type AiHost } from "./ai/ops.ts";
 import type { WorkspaceAi } from "./workspace/ai.ts";
 import { reportOps, type WorkspaceArtifacts } from "./workspace/artifacts.ts";
 import type { WorkspaceManager } from "./workspace/manager.ts";
@@ -61,6 +63,7 @@ export interface IpcDeps {
   workspace: WorkspaceManager;
   workspaceArtifacts: WorkspaceArtifacts;
   workspaceAi: WorkspaceAi;
+  ai: AiHost;
   updater: Updater;
   telemetry: Telemetry;
   mainWindow: () => BrowserWindow | null;
@@ -175,6 +178,8 @@ async function dispatch(
         sendEvent(deps.mainWindow(), { event: "changed", data: { op } });
       return { ok: true, data };
     }
+    if (isAiOp(op))
+      return { ok: true, data: await handleAiOp(op, payload, deps.ai) };
     if (isHostOp(op))
       return {
         ok: true,
@@ -234,6 +239,12 @@ async function dispatch(
       op,
       stampRole(op, payload) as never,
     );
+    // Tools still working for a chat must not outlive their vault.
+    if (
+      result.ok &&
+      (op === "vault.open" || op === "vault.create" || op === "vault.close")
+    )
+      deps.ai.chats.closeAll();
     if (result.ok && (op === "vault.open" || op === "vault.create")) {
       if (deps.workspace?.selected) deps.workspace.close();
       const stat = result.data as {
@@ -260,6 +271,9 @@ async function dispatch(
     return result;
   } catch (err) {
     if (err instanceof WorkspaceError) return hostFailure("INTERNAL", err.code);
+    // The code picks the sentence; the tool's own words travel beside it.
+    if (err instanceof AiError)
+      return hostFailure("INTERNAL", err.code, err.detail || null);
     return hostFailure(
       "INTERNAL",
       err instanceof Error ? err.message : String(err),

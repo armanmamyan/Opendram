@@ -23,6 +23,7 @@ import {
   Coins,
   HardDrive,
   LayoutGrid,
+  MessageSquare,
   ClipboardList,
 } from "lucide-react";
 import { invoke, isElectron } from "../lib/casp";
@@ -175,6 +176,9 @@ export function CommandPalette({
         <CommandGroup heading={t("palette.goto")}>
           <CommandItem onSelect={() => go("/")}>
             <LayoutDashboard aria-hidden /> {t("nav.dashboard")}
+          </CommandItem>
+          <CommandItem onSelect={() => go("/chat")}>
+            <MessageSquare aria-hidden /> {t("nav.chat")}
           </CommandItem>
           <CommandItem onSelect={() => go("/subjects")}>
             <Users aria-hidden /> {naming?.subjects ?? t("nav.subjects")}

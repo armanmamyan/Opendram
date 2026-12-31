@@ -1,3 +1,4 @@
+import { aiHy } from "./ai/hy";
 import { kycHy } from "./kyc/hy";
 import { opsHy } from "./ops/hy";
 import { dealHy } from "./deal/hy";
@@ -1099,5 +1100,6 @@ export const hy: Record<MessageKey, string> = {
   ...kycHy,
   ...opsHy,
   ...dealHy,
+  ...aiHy,
   "deeplink.opened": "Պահոցը բացվեց հղումից։",
 };

@@ -1,4 +1,5 @@
 import { BrowserWindow, app, dialog } from "electron";
+import { createAi } from "./ai/host.ts";
 import { AuthManager } from "./auth.ts";
 import { EngineHost } from "./engine-host.ts";
 import { registerIpc, sendEvent } from "./ipc.ts";
@@ -48,11 +49,13 @@ function bootstrap(): void {
     ) {
       workspaceArtifacts.clear();
       workspaceAi.clear();
+      if (op !== "workspace.permissions") ai?.chats.closeAll();
     }
     sendEvent(mainWindow, { event: "changed", data: { op } });
   });
   const workspaceArtifacts = new WorkspaceArtifacts(workspace);
   const workspaceAi = new WorkspaceAi(workspace);
+  let ai: ReturnType<typeof createAi> | null = null;
 
   // Observes without changing Electron's default crash handling.
   process.on("uncaughtExceptionMonitor", (err, origin) =>
@@ -146,12 +149,14 @@ function bootstrap(): void {
   app.whenReady().then(async () => {
     registerProtocol();
     engine.start();
+    ai = createAi({ engine, workspace, mainWindow: win });
     registerIpc({
       engine,
       auth,
       workspace,
       workspaceArtifacts,
       workspaceAi,
+      ai,
       updater,
       telemetry,
       mainWindow: win,
@@ -210,6 +215,8 @@ function bootstrap(): void {
   app.on("will-quit", (event) => {
     // Give the engine a moment to release the vault lock cleanly.
     event.preventDefault();
+    ai?.chats.closeAll();
+    ai?.providers.close();
     workspace.close();
     void Promise.allSettled([engine.stop(), telemetry.stop()]).finally(() =>
       app.exit(0),

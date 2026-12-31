@@ -155,6 +155,26 @@ const copy = {
     ru: "Прикрепить документы",
     en: "Attach documents",
   },
+  "ai.runTitle": {
+    hy: "Փոխե՞լ, թե ինչ է գործարկվում",
+    ru: "Изменить, что запускается?",
+    en: "Change what runs?",
+  },
+  "ai.runMessage": {
+    hy: "{name} մատակարարը կօգտագործի այս կարգավորումները։",
+    ru: "Провайдер {name} будет использовать эти настройки.",
+    en: "The {name} provider will use these settings.",
+  },
+  "ai.runDetail": {
+    hy: "{settings}\n\nԱյս ծրագիրը կաշխատի ձեր համակարգչի իրավունքներով։ Շարունակեք, միայն եթե ինքներդ եք մուտքագրել սա։",
+    ru: "{settings}\n\nПрограмма будет работать с вашими правами на этом компьютере. Продолжайте, только если вы ввели это сами.",
+    en: "{settings}\n\nThe program runs with your rights on this computer. Continue only if you typed this yourself.",
+  },
+  "ai.runConfirm": {
+    hy: "Օգտագործել",
+    ru: "Использовать",
+    en: "Use these settings",
+  },
   "auth.signInTitle": {
     hy: "Մուտք — Open Dram",
     ru: "Вход — Open Dram",

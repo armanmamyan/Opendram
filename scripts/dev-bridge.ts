@@ -18,6 +18,7 @@ import {
   ROLE_STAMPED_OPS,
   isKnownOp,
 } from "../packages/engine/src/protocol/index.ts";
+import { newProvider } from "../src/shared/ai.ts";
 
 const PORT = Number(process.env.CASP_BRIDGE_PORT ?? 4310);
 /** Origins of `yarn dev:web` (vite.renderer-only.config.ts, port 8090). */
@@ -52,6 +53,19 @@ const noKeychain = {
   applicant: null,
   config: null,
 };
+/** AI tools run in the desktop app only; the pages still render. */
+const aiProviders = (["codex", "claude", "cursor"] as const).map((driver) => ({
+  ...newProvider(driver, driver),
+  status: {
+    state: "missing",
+    version: null,
+    account: null,
+    models: [],
+    detail: null,
+    checkedAt: new Date().toISOString(),
+  },
+  signIn: null,
+}));
 let signedIn = process.env.CASP_BRIDGE_SIGNED_IN === "true";
 let hasRegisteredAccount =
   signedIn || process.env.CASP_BRIDGE_REGISTERED === "true";
@@ -145,6 +159,13 @@ async function hostOp(
     case "host.openHelp":
       console.log(`[bridge] ${op}`, payload);
       return { ok: true, url: `/help/${String(payload.slug)}` };
+    case "ai.providers.list":
+    case "ai.providers.refresh":
+      return aiProviders;
+    case "ai.chats.list":
+      return { chats: [], hasFolder: true };
+    case "ai.chats.get":
+      return null;
     case "kyc.sumsub.keys":
       return { encryptionAvailable: false, keysPresent: false };
     case "kyc.sumsub.connect":
@@ -215,6 +236,7 @@ async function handle(req: IncomingMessage, res: ServerResponse) {
   let result: unknown;
   if (
     op.startsWith("host.") ||
+    op.startsWith("ai.") ||
     op.startsWith("auth.") ||
     op.startsWith("hosted.portal") ||
     op.startsWith("hosted.heartbeat") ||

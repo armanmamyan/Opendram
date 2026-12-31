@@ -88,7 +88,8 @@ export function failureMessage(
 ): string {
   if (f.code === "INTERNAL" && f.detail && /^[A-Z_]{3,60}$/.test(f.detail)) {
     const copy: Record<string, string> = { en, hy, ru }[locale];
-    const label = copy[`workspace.error.${f.detail}`];
+    const label =
+      copy[`workspace.error.${f.detail}`] ?? copy[`ai.error.${f.detail}`];
     if (label) return label;
   }
   return locale === "hy"

@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { KeyboardShortcutsSection } from "../../components/KeyboardShortcuts";
 import { PageHeader } from "../../components/PageHeader";
 import { useRouter } from "../../lib/router";
+import { ProvidersPage } from "../Providers";
 import { AccountPage } from "./AccountPage";
 import { CompliancePage } from "./CompliancePage";
 import { GeneralPage } from "./GeneralPage";
@@ -28,7 +29,7 @@ export function Settings() {
 
   return (
     <div className="settings-shell p-6">
-      <div className="settings-layout">
+      <div className="settings-layout" data-page={page.id}>
         <SettingsNav groups={groups} current={page.id} />
         <div className="settings-page" key={page.id}>
           <PageHeader title={page.label} description={page.description} />
@@ -37,6 +38,7 @@ export function Settings() {
               general: <GeneralPage />,
               shortcuts: <KeyboardShortcutsSection />,
               account: <AccountPage />,
+              providers: <ProvidersPage />,
               organization: <OrganizationPage />,
               compliance: <CompliancePage />,
               jurisdiction: <JurisdictionPage />,

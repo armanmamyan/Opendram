@@ -6,6 +6,7 @@ Open Dram is a local-first operations ledger for crypto-asset service providers 
 
 - **Ledger**: subjects (people and legal entities), wallets, transactions, orders, rates and cases, with links between them.
 - **Tamper-evident history**: transactions are hash-chained; the chain can be verified from the app.
+- **AI chat**: ask about your records with the AI tools installed on your computer (Codex, Claude, Cursor and others), signed in with your own accounts in Settings → Providers.
 - **Compliance workflow**: risk assessments, jurisdiction packs (`packages/engine/resources/packs`), and KYC/KYT through Sumsub using your own Sumsub credentials, stored in the OS keychain.
 - **Exports**: PDF dossiers and spreadsheet exports, including regulator reporting formats.
 - **Team workspaces**: optional shared workspaces hosted in your own Supabase or Neon project. The app bundles the backend functions and migrations from `supabase/` and `neon/` and deploys them into that project.

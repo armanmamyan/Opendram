@@ -1,3 +1,4 @@
+import { aiEn } from "./ai/en";
 import { kycEn } from "./kyc/en";
 import { opsEn } from "./ops/en";
 import { dealEn } from "./deal/en";
@@ -1080,6 +1081,7 @@ export const en = {
   ...kycEn,
   ...opsEn,
   ...dealEn,
+  ...aiEn,
   "deeplink.opened": "Opened vault from link.",
 } as const;
 

@@ -18,6 +18,8 @@ Read `/AGENTS.md` in the repo root first.
 | Renderer data fetch                  | `src/renderer/src/lib/store.ts` (`useOp`, `useApp`) and `src/renderer/src/lib/AppStateProvider.tsx` |
 | IPC / host ops                       | `src/shared/host-ops.ts`, `src/main/ipc.ts`                                                         |
 | Preload bridge                       | `src/preload/index.ts` (keep it tiny)                                                               |
+| AI providers and chat (main)         | `src/shared/ai.ts` (drivers, ops, types), `src/main/ai/` (one file per tool in `drivers/`)          |
+| AI providers and chat (UI)           | `src/renderer/src/screens/{Providers,Chat}`, `src/renderer/src/components/ai`, copy in `i18n/ai/`   |
 | User-visible copy                    | `src/renderer/src/i18n/{en,hy,ru}.ts` together                                                      |
 
 ## Rules
@@ -30,5 +32,7 @@ Read `/AGENTS.md` in the repo root first.
 6. After engine changes run `yarn test:engine`. Before a pull request run `yarn typecheck`, `yarn lint` and `yarn test`.
 
 ## Operator-facing AI
+
+**Chat** runs the AI tools installed on the user's computer (Codex, Claude, Cursor and others, set up in **Settings → Providers**) inside the open vault. Sign-ins stay with each tool. Paths and launch arguments a provider runs with are confirmed in a native dialog, so keep that check in `src/main/ai/providers.ts`.
 
 Users point Claude Code / Codex / Cursor / Copilot / Grok at the **vault folder**, not the app install. The engine writes `AGENTS.md`, `CLAUDE.md` and `.agents/skills/open-dram-vault/SKILL.md` on `vault.create` (and fills them in on `vault.open` if missing). Agents should write narratives in Markdown bodies and new records as `proposals/*.json`. The operator applies proposals in **Help → Use with AI tools**.

@@ -1,6 +1,7 @@
 import { RecordWorkspace } from "../components/RecordWorkspace";
 import { useRouter } from "../lib/router";
 import { CaseDetail, CasesList } from "../screens/Cases";
+import { Chat } from "../screens/Chat";
 import { Dashboard } from "../screens/Dashboard";
 import { Exports } from "../screens/Exports";
 import { Help } from "../screens/Help";
@@ -66,6 +67,8 @@ export function Screen() {
           detail={id ? <CaseDetail key={id} id={id} /> : undefined}
         />
       );
+    case "chat":
+      return <Chat chatId={id ?? null} />;
     case "rates":
       return <Rates />;
     case "orders":
