@@ -6,6 +6,14 @@ import { ensureDir } from "../vault/fs.ts";
 import type { Vault } from "../vault/vault.ts";
 import { BRAND_DIR } from "./assets.ts";
 import {
+  appendMicaRtsManifestNotes,
+  buildMicaRts,
+  MICA_RTS_DISCLAIMER,
+  MICA_RTS_ONCHAIN_COLUMNS,
+  MICA_RTS_ORDERS_COLUMNS,
+  MICA_RTS_TX_COLUMNS,
+} from "./mica-rts.ts";
+import {
   collect,
   exportScopeSchema,
   stamp,
@@ -44,13 +52,16 @@ export async function exportXlsx(
   const pack = vault.state.pack;
   const profile = packExportProfile(pack);
   const cbaProfile = profile === "cba";
+  const mica = profile === "mica_rts" ? buildMicaRts(vault, data) : null;
   const wb = new ExcelJS.Workbook();
   wb.creator = "Open Dram";
   wb.created = new Date();
   wb.title = `${data.org.displayName} — Ledger export`;
   wb.subject = cbaProfile
     ? "CASP ledger export (CBA §14 manifest included)"
-    : "CASP ledger export";
+    : mica
+      ? `CASP ledger export (MiCA RTS best-effort, incomplete where the Manifest lists gaps) — ${MICA_RTS_DISCLAIMER}`
+      : "CASP ledger export";
 
   const locale = vault.config.locale;
   const rateNumHeader = cbaProfile ? "cbaRateNum" : "rateNum";
@@ -304,8 +315,10 @@ export async function exportXlsx(
     ["rows_transactions", m.rowCounts.transactions],
     ["rows_links", m.rowCounts.links],
   ];
+  let manifestNextRow = 6;
   manifestRows.forEach(([key, value], i) => {
     const r = 6 + i;
+    manifestNextRow = r + 1;
     const kc = manifest.getCell(r, 1);
     kc.value = key.toUpperCase();
     kc.font = { size: 8, color: { argb: MUTED } };
@@ -324,6 +337,7 @@ export async function exportXlsx(
     vc.border = border;
     manifest.getRow(r).height = 17;
   });
+  if (mica) appendMicaRtsManifestNotes(manifest, manifestNextRow, mica.notes);
 
   const subjects = wb.addWorksheet("Subjects");
   const subjectCols = buildColumns(
@@ -360,14 +374,16 @@ export async function exportXlsx(
     );
 
   const txs = wb.addWorksheet("Transactions");
-  const txCols = buildColumns(
-    pack.exports?.xlsx?.transactions,
-    txFallback,
-    "tx",
-  );
+  const txCols = mica
+    ? MICA_RTS_TX_COLUMNS
+    : buildColumns(pack.exports?.xlsx?.transactions, txFallback, "tx");
   txs.columns = txCols;
-  for (const t of data.transactions)
-    txs.addRow(rowFor(t as unknown as Record<string, unknown>, txCols));
+  if (mica) {
+    for (const row of mica.transactions) txs.addRow(row);
+  } else {
+    for (const t of data.transactions)
+      txs.addRow(rowFor(t as unknown as Record<string, unknown>, txCols));
+  }
 
   const links = wb.addWorksheet("Links");
   links.columns = [
@@ -430,25 +446,37 @@ export async function exportXlsx(
     });
 
   const orders = wb.addWorksheet("Orders");
-  orders.columns = [
-    { header: "#", key: "localNo", width: 6 },
-    { header: "id", key: "id", width: 34 },
-    { header: "subjectId", key: "subjectId", width: 34 },
-    { header: "side", key: "side", width: 6 },
-    { header: "asset", key: "asset", width: 8 },
-    { header: "network", key: "network", width: 10 },
-    { header: "qty", key: "qty", width: 14 },
-    { header: "quoteCcy", key: "quoteCcy", width: 8 },
-    { header: "quotedRate", key: "quotedRate", width: 12 },
-    { header: rateNumHeader, key: "calcRateNum", width: 12 },
-    { header: "status", key: "status", width: 11 },
-    { header: "sourcingTxIds", key: "sourcingText", width: 40 },
-    { header: "fulfilmentTxId", key: "fulfilmentTxId", width: 34 },
-    { header: "openedAt", key: "openedAt", width: 26 },
-    { header: "closedAt", key: "closedAt", width: 26 },
-  ];
-  for (const o of data.orders)
-    orders.addRow({ ...o, sourcingText: o.sourcingTxIds.join(", ") });
+  if (mica) {
+    orders.columns = MICA_RTS_ORDERS_COLUMNS;
+    for (const row of mica.orders) orders.addRow(row);
+  } else {
+    orders.columns = [
+      { header: "#", key: "localNo", width: 6 },
+      { header: "id", key: "id", width: 34 },
+      { header: "subjectId", key: "subjectId", width: 34 },
+      { header: "side", key: "side", width: 6 },
+      { header: "asset", key: "asset", width: 8 },
+      { header: "network", key: "network", width: 10 },
+      { header: "qty", key: "qty", width: 14 },
+      { header: "quoteCcy", key: "quoteCcy", width: 8 },
+      { header: "quotedRate", key: "quotedRate", width: 12 },
+      { header: rateNumHeader, key: "calcRateNum", width: 12 },
+      { header: "status", key: "status", width: 11 },
+      { header: "sourcingTxIds", key: "sourcingText", width: 40 },
+      { header: "fulfilmentTxId", key: "fulfilmentTxId", width: 34 },
+      { header: "openedAt", key: "openedAt", width: 26 },
+      { header: "closedAt", key: "closedAt", width: 26 },
+    ];
+    for (const o of data.orders)
+      orders.addRow({ ...o, sourcingText: o.sourcingTxIds.join(", ") });
+  }
+
+  let onChain: ExcelJS.Worksheet | undefined;
+  if (mica) {
+    onChain = wb.addWorksheet("On-chain");
+    onChain.columns = MICA_RTS_ONCHAIN_COLUMNS;
+    for (const row of mica.onChain) onChain.addRow(row);
+  }
 
   const MONEY = new Set([
     "qty",
@@ -463,6 +491,34 @@ export async function exportXlsx(
     "disbursedAmountMinor",
     "vatAmountMinor",
   ]);
+  const MICA_AMOUNTS = new Set([
+    "price",
+    "quantity",
+    "initialQuantity",
+    "remainingQuantity",
+    "tradedQuantity",
+    "internalQuantity",
+  ]);
+  const MICA_MONO = new Set([
+    "clientIdentificationCode",
+    "buyerIdentificationCode",
+    "sellerIdentificationCode",
+    "orderIdentificationCode",
+    "transactionRecordNumber",
+    "complexTradeComponentId",
+    "transactionHash",
+    "walletAddresses",
+    "from",
+    "to",
+    "internalClientId",
+    "internalOrderId",
+    "internalFulfilmentTxId",
+    "internalBuyer",
+    "internalSeller",
+    "internalTransactionId",
+    "internalCancelledById",
+    "internalReference",
+  ]);
   styleDataSheet(subjects, {
     rightKeys: new Set(["localNo"]),
     monoKeys: new Set(["id"]),
@@ -472,8 +528,10 @@ export async function exportXlsx(
     monoKeys: new Set(["id", "address"]),
   });
   styleDataSheet(txs, {
-    textKeys: MONEY,
-    rightKeys: new Set([...MONEY, "assetDecimals", "localNo"]),
+    textKeys: mica ? MICA_AMOUNTS : MONEY,
+    rightKeys: mica
+      ? MICA_AMOUNTS
+      : new Set([...MONEY, "assetDecimals", "localNo"]),
     monoKeys: new Set([
       "id",
       "primarySubjectId",
@@ -483,6 +541,7 @@ export async function exportXlsx(
       "txRef",
       "txid",
       "hash",
+      ...MICA_MONO,
     ]),
   });
   styleDataSheet(links, {
@@ -491,10 +550,29 @@ export async function exportXlsx(
   styleDataSheet(kyt, { monoKeys: new Set(["id", "txId", "providerRef"]) });
   styleDataSheet(risk, { monoKeys: new Set(["id", "targetId"]) });
   styleDataSheet(orders, {
-    textKeys: new Set(["qty", "quotedRate", "calcRateNum"]),
-    rightKeys: new Set(["localNo", "qty", "quotedRate", "calcRateNum"]),
-    monoKeys: new Set(["id", "subjectId", "fulfilmentTxId", "sourcingText"]),
+    textKeys: new Set(["qty", "quotedRate", "calcRateNum", ...MICA_AMOUNTS]),
+    rightKeys: new Set([
+      "localNo",
+      "qty",
+      "quotedRate",
+      "calcRateNum",
+      ...MICA_AMOUNTS,
+    ]),
+    monoKeys: new Set([
+      "id",
+      "subjectId",
+      "fulfilmentTxId",
+      "sourcingText",
+      ...MICA_MONO,
+    ]),
   });
+  if (onChain) {
+    styleDataSheet(onChain, {
+      textKeys: MICA_AMOUNTS,
+      rightKeys: MICA_AMOUNTS,
+      monoKeys: MICA_MONO,
+    });
+  }
 
   await ensureDir(vault.paths.exportsDir);
   const file = path.join(
